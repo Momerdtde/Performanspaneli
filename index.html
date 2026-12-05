@@ -196,7 +196,7 @@
         const calculateCombinedExamGrade = (yazili, dinleme, konusma) => {
             const hasY = yazili !== null && yazili !== undefined && yazili !== '' && !isNaN(yazili);
             const hasD = dinleme !== null && dinleme !== undefined && dinleme !== '' && !isNaN(dinleme);
-            const hasK = konusma !== null && konusma !== undefined && konusma !== '' && !isNaN(konusma) && Number(konusma) > 0;
+            const hasK = konusma !== null && konusma !== undefined && konusma !== '' && !isNaN(konusma);
             if (!hasY && !hasD && !hasK) return null;
             const y = hasY ? Number(yazili) : 0;
             const d = hasD ? Number(dinleme) : 0;
@@ -385,12 +385,10 @@
             return result;
         };
 
-        // Son kaydedilen verilerle mevcut taslak arasındaki tüm farkları insan okunabilir liste olarak hesaplar
         const computePendingChanges = (savedClasses, draftClasses, savedSettings, draftSettings) => {
             const changes = [];
             const fmt = (v) => (v === null || v === undefined || v === '' ? 'Boş' : v);
 
-            // 1. Ayarlar kontrolü
             if (savedSettings && draftSettings) {
                 const settingLabels = {
                     teacherName: 'Öğretmen Adı',
@@ -418,14 +416,12 @@
             const savedMap = new Map((savedClasses || []).map(c => [String(c.id), c]));
             const draftMap = new Map((draftClasses || []).map(c => [String(c.id), c]));
 
-            // 2. Silinen sınıflar
             (savedClasses || []).forEach(sc => {
                 if (!draftMap.has(String(sc.id))) {
                     changes.push(`Sınıf Silindi • ${sc.name} (${(sc.students || []).length} öğrenci)`);
                 }
             });
 
-            // 3. Eklenen veya güncellenen sınıflar
             (draftClasses || []).forEach(dc => {
                 const sc = savedMap.get(String(dc.id));
                 if (!sc) {
@@ -433,7 +429,6 @@
                     return;
                 }
 
-                // Kitap başlıkları
                 ['donem1', 'donem2'].forEach((dk, dIdx) => {
                     ['kitap1', 'kitap2'].forEach((kk, kIdx) => {
                         const oldT = sc.bookTitles?.[dk]?.[kk] || '';
@@ -444,7 +439,6 @@
                     });
                 });
 
-                // Konuşma kriterleri
                 if (JSON.stringify(sc.speakingCriteria || []) !== JSON.stringify(dc.speakingCriteria || [])) {
                     changes.push(`${dc.name} • Konuşma Sınavı değerlendirme kriterleri güncellendi`);
                 }
@@ -479,7 +473,6 @@
                     ['donem1', 'donem2'].forEach((dk, dIdx) => {
                         const dLabel = `${dIdx + 1}. Dönem`;
 
-                        // Artı / Eksi
                         const scoreFields = [
                             ['inClassPlus', 'Sınıf İçi (+)'],
                             ['inClassMinus', 'Sınıf İçi (-)'],
@@ -494,7 +487,6 @@
                             }
                         });
 
-                        // Performans Notları (otomatik senkronize olmayanlar + elle değiştirilenler)
                         allPerfItems.forEach(item => {
                             const oldV = ss.assessments?.[dk]?.[item.id] ?? null;
                             const newV = ds.assessments?.[dk]?.[item.id] ?? null;
@@ -506,7 +498,6 @@
                             }
                         });
 
-                        // Yazılı & Dinleme Sınavları
                         ['sinav1', 'sinav2'].forEach((sk, sIdx) => {
                             const oldY = ss.writtenExams?.[dk]?.[sk]?.yazili ?? null;
                             const newY = ds.writtenExams?.[dk]?.[sk]?.yazili ?? null;
@@ -519,7 +510,6 @@
                                 changes.push(`${stTag} • ${dLabel} ${sIdx + 1}. Dinleme (%15): ${fmt(oldD)} → ${fmt(newD)}`);
                             }
 
-                            // Konuşma Sınavı
                             const oldSp = ss.speakingExams?.[dk]?.[sk] || null;
                             const newSp = ds.speakingExams?.[dk]?.[sk] || null;
                             if (JSON.stringify(oldSp) !== JSON.stringify(newSp)) {
@@ -881,17 +871,36 @@
             );
         });
 
-        const QuickSpeakingScoreInput = ({ totalScore, onQuickDistribute, className = "w-14", disabled = false }) => {
-            const [val, setVal] = useState(totalScore > 0 ? String(totalScore) : '');
-            useEffect(() => {
-                setVal(totalScore > 0 ? String(totalScore) : '');
-            }, [totalScore]);
+        const QuickSpeakingScoreInput = memo(({ totalScore, hasScore, onQuickDistribute, className = "w-14", disabled = false }) => {
+            const [val, setVal] = useState(hasScore ? String(totalScore) : '');
+            const isFocusedRef = useRef(false);
 
-            const commitChange = () => {
-                if (val === '') return;
-                const num = Math.max(0, Math.min(100, Number(val)));
-                if (!isNaN(num) && num !== totalScore) {
-                    onQuickDistribute(num);
+            useEffect(() => {
+                if (!isFocusedRef.current) {
+                    setVal(hasScore ? String(totalScore) : '');
+                }
+            }, [totalScore, hasScore]);
+
+            const handleChange = (e) => {
+                const raw = e.target.value;
+                setVal(raw);
+                if (raw === '') {
+                    onQuickDistribute(null);
+                    return;
+                }
+                const num = Number(raw);
+                if (!isNaN(num)) {
+                    onQuickDistribute(Math.max(0, Math.min(100, num)));
+                }
+            };
+
+            const handleBlur = () => {
+                isFocusedRef.current = false;
+                if (val === '') {
+                    setVal('');
+                } else {
+                    const num = Math.max(0, Math.min(100, Number(val)));
+                    setVal(isNaN(num) ? '' : String(Math.round(num)));
                 }
             };
 
@@ -900,44 +909,44 @@
                     type="number"
                     placeholder="-"
                     disabled={disabled}
-                    title="Notu yazıp Enter'a basarsanız konuşma kriterlerine otomatik dağıtılır"
+                    title="Notu yazdığınızda konuşma kriterlerine otomatik dağıtılır"
                     value={val}
-                    onChange={e => setVal(e.target.value)}
-                    onBlur={commitChange}
-                    onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}
+                    onFocus={() => { isFocusedRef.current = true; }}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
                     className={`${className} p-1.5 text-center bg-slate-700 border border-amber-500/40 rounded-md font-bold text-amber-400 text-sm disabled:opacity-60 ${focusClasses}`}
                 />
             );
-        };
+        });
+
+        // Bağımsız tanımlı sınav notu girişi (her tuş vuruşunda imleç odağını korur)
+        const ExamPartInput = memo(({ studentId, donemKey, sinavKey, field, label, value, isLocked, onExamPartChange }) => (
+            <div className="flex justify-between items-center space-x-2">
+                <label className="text-slate-300 text-sm">{label}</label>
+                <input
+                    type="number"
+                    placeholder="-"
+                    disabled={isLocked}
+                    value={value === null || value === undefined ? '' : value}
+                    onChange={e => onExamPartChange(studentId, donemKey, sinavKey, field, e.target.value)}
+                    className={`w-20 p-1.5 text-center bg-slate-700 border border-slate-600 rounded-md text-white font-semibold text-sm disabled:opacity-60 ${focusClasses}`}
+                />
+            </div>
+        ));
 
         const StudentExam701515Card = memo(({ student, index, semester, criteria, onExamPartChange, onSpeakingScoreChange, onOpenSpeakingModal, isLocked }) => {
             const donemKey = semester === 1 ? 'donem1' : 'donem2';
             const wExams = student.writtenExams?.[donemKey] || { sinav1: { yazili: null, dinleme: null }, sinav2: { yazili: null, dinleme: null } };
-            const s1Scores = student.speakingExams?.[donemKey]?.sinav1 || {};
-            const s2Scores = student.speakingExams?.[donemKey]?.sinav2 || {};
+            const s1Obj = student.speakingExams?.[donemKey]?.sinav1;
+            const s2Obj = student.speakingExams?.[donemKey]?.sinav2;
 
-            const konusma1 = criteria.reduce((sum, c) => sum + (Number(s1Scores[c.id]) || 0), 0);
-            const konusma2 = criteria.reduce((sum, c) => sum + (Number(s2Scores[c.id]) || 0), 0);
+            const hasK1 = !!(s1Obj && Object.values(s1Obj).some(v => v !== null && v !== undefined && v !== ''));
+            const hasK2 = !!(s2Obj && Object.values(s2Obj).some(v => v !== null && v !== undefined && v !== ''));
+            const konusma1 = hasK1 ? criteria.reduce((sum, c) => sum + (Number(s1Obj[c.id]) || 0), 0) : null;
+            const konusma2 = hasK2 ? criteria.reduce((sum, c) => sum + (Number(s2Obj[c.id]) || 0), 0) : null;
 
             const sinav1Total = calculateCombinedExamGrade(wExams.sinav1?.yazili, wExams.sinav1?.dinleme, konusma1);
             const sinav2Total = calculateCombinedExamGrade(wExams.sinav2?.yazili, wExams.sinav2?.dinleme, konusma2);
-
-            const PartInput = ({ sinavKey, field, label }) => {
-                const currentVal = wExams[sinavKey]?.[field];
-                return (
-                    <div className="flex justify-between items-center space-x-2">
-                        <label className="text-slate-300 text-sm">{label}</label>
-                        <input
-                            type="number"
-                            placeholder="-"
-                            disabled={isLocked}
-                            value={currentVal === null || currentVal === undefined ? '' : currentVal}
-                            onChange={e => onExamPartChange(student.id, donemKey, sinavKey, field, e.target.value)}
-                            className={`w-20 p-1.5 text-center bg-slate-700 border border-slate-600 rounded-md text-white font-semibold text-sm disabled:opacity-60 ${focusClasses}`}
-                        />
-                    </div>
-                );
-            };
 
             return (
                 <div className="bg-slate-800/50 rounded-lg p-4 border border-slate-700/50">
@@ -963,8 +972,8 @@
                                 <span className="font-bold text-sky-400">1. Sınav Puanı (e-Okul)</span>
                                 <span className="font-bold text-2xl text-emerald-400">{sinav1Total ?? '-'}</span>
                             </div>
-                            <PartInput sinavKey="sinav1" field="yazili" label="1. Yazılı Yoklama (%70)" />
-                            <PartInput sinavKey="sinav1" field="dinleme" label="1. Dinleme Sınavı (%15)" />
+                            <ExamPartInput studentId={student.id} donemKey={donemKey} sinavKey="sinav1" field="yazili" label="1. Yazılı Yoklama (%70)" value={wExams.sinav1?.yazili} isLocked={isLocked} onExamPartChange={onExamPartChange} />
+                            <ExamPartInput studentId={student.id} donemKey={donemKey} sinavKey="sinav1" field="dinleme" label="1. Dinleme Sınavı (%15)" value={wExams.sinav1?.dinleme} isLocked={isLocked} onExamPartChange={onExamPartChange} />
                             <div className="flex justify-between items-center space-x-2 pt-1 border-t border-slate-800">
                                 <div className="flex items-center gap-2">
                                     <span className="text-amber-300 text-sm font-medium">1. Konuşma Sınavı (%15)</span>
@@ -980,7 +989,8 @@
                                 <QuickSpeakingScoreInput
                                     className="w-20"
                                     disabled={isLocked}
-                                    totalScore={konusma1}
+                                    totalScore={konusma1 ?? 0}
+                                    hasScore={hasK1}
                                     onQuickDistribute={(val) => onSpeakingScoreChange(student.id, semester, 1, val)}
                                 />
                             </div>
@@ -991,8 +1001,8 @@
                                 <span className="font-bold text-orange-400">2. Sınav Puanı (e-Okul)</span>
                                 <span className="font-bold text-2xl text-emerald-400">{sinav2Total ?? '-'}</span>
                             </div>
-                            <PartInput sinavKey="sinav2" field="yazili" label="2. Yazılı Yoklama (%70)" />
-                            <PartInput sinavKey="sinav2" field="dinleme" label="2. Dinleme Sınavı (%15)" />
+                            <ExamPartInput studentId={student.id} donemKey={donemKey} sinavKey="sinav2" field="yazili" label="2. Yazılı Yoklama (%70)" value={wExams.sinav2?.yazili} isLocked={isLocked} onExamPartChange={onExamPartChange} />
+                            <ExamPartInput studentId={student.id} donemKey={donemKey} sinavKey="sinav2" field="dinleme" label="2. Dinleme Sınavı (%15)" value={wExams.sinav2?.dinleme} isLocked={isLocked} onExamPartChange={onExamPartChange} />
                             <div className="flex justify-between items-center space-x-2 pt-1 border-t border-slate-800">
                                 <div className="flex items-center gap-2">
                                     <span className="text-amber-300 text-sm font-medium">2. Konuşma Sınavı (%15)</span>
@@ -1008,7 +1018,8 @@
                                 <QuickSpeakingScoreInput
                                     className="w-20"
                                     disabled={isLocked}
-                                    totalScore={konusma2}
+                                    totalScore={konusma2 ?? 0}
+                                    hasScore={hasK2}
                                     onQuickDistribute={(val) => onSpeakingScoreChange(student.id, semester, 2, val)}
                                 />
                             </div>
@@ -1017,6 +1028,22 @@
                 </div>
             );
         });
+
+        // Bağımsız tanımlı performans notu girişi (her tuş vuruşunda imleç odağını korur)
+        const AssessmentNoteInput = memo(({ studentId, donemKey, item, value, isLocked, onScoreChange }) => (
+            <div className="flex justify-between items-center space-x-2">
+                <label className="text-slate-400 text-sm">
+                    {item.label} <span className="text-slate-500 text-xs">(%{item.weight})</span>
+                </label>
+                <input
+                    type="number"
+                    disabled={isLocked}
+                    value={value === null || value === undefined ? '' : value}
+                    onChange={e => onScoreChange(studentId, donemKey, item.id, e.target.value)}
+                    className={`w-20 p-1.5 text-center bg-slate-700 rounded-md text-white font-semibold disabled:opacity-60 ${focusClasses}`}
+                />
+            </div>
+        ));
 
         const StudentAssessmentCard = memo(({ student, index, semester, onScoreChange, perfConfig, isLocked }) => {
             const donemKey = semester === 1 ? 'donem1' : 'donem2';
@@ -1027,25 +1054,6 @@
 
             const perf1 = calculateDynamicPerfScore(assessment, p1Items) ?? '-';
             const perf2 = calculateDynamicPerfScore(assessment, p2Items) ?? '-';
-
-            const NoteInput = ({ item }) => {
-                const type = item.id;
-                const currentVal = assessment[type];
-                return (
-                    <div className="flex justify-between items-center space-x-2">
-                        <label className="text-slate-400 text-sm">
-                            {item.label} <span className="text-slate-500 text-xs">(%{item.weight})</span>
-                        </label>
-                        <input
-                            type="number"
-                            disabled={isLocked}
-                            value={currentVal === null || currentVal === undefined ? '' : currentVal}
-                            onChange={e => onScoreChange(student.id, donemKey, type, e.target.value)}
-                            className={`w-20 p-1.5 text-center bg-slate-700 rounded-md text-white font-semibold disabled:opacity-60 ${focusClasses}`}
-                        />
-                    </div>
-                );
-            };
 
             return (
                 <div className="bg-slate-800/50 rounded-lg p-4 border border-slate-700/50">
@@ -1060,14 +1068,34 @@
                                 <span className="font-bold text-sky-400">{pConfig.perf1Title || '1. Performans Notu'}</span>
                                 <span className="font-bold text-xl text-sky-400">{perf1}</span>
                             </div>
-                            {p1Items.map(item => <NoteInput key={item.id} item={item} />)}
+                            {p1Items.map(item => (
+                                <AssessmentNoteInput
+                                    key={item.id}
+                                    studentId={student.id}
+                                    donemKey={donemKey}
+                                    item={item}
+                                    value={assessment[item.id]}
+                                    isLocked={isLocked}
+                                    onScoreChange={onScoreChange}
+                                />
+                            ))}
                         </div>
                         <div className="flex-1 space-y-2 p-3 bg-slate-900/40 rounded-md">
                             <div className="flex justify-between items-center border-b border-slate-700 pb-2 mb-2">
                                 <span className="font-bold text-sky-400">{pConfig.perf2Title || '2. Performans Notu'}</span>
                                 <span className="font-bold text-xl text-sky-400">{perf2}</span>
                             </div>
-                            {p2Items.map(item => <NoteInput key={item.id} item={item} />)}
+                            {p2Items.map(item => (
+                                <AssessmentNoteInput
+                                    key={item.id}
+                                    studentId={student.id}
+                                    donemKey={donemKey}
+                                    item={item}
+                                    value={assessment[item.id]}
+                                    isLocked={isLocked}
+                                    onScoreChange={onScoreChange}
+                                />
+                            ))}
                         </div>
                     </div>
                 </div>
@@ -1208,7 +1236,6 @@
             const [isCriteriaModalOpen, setIsCriteriaModalOpen] = useState(false);
             const [isPerfConfigModalOpen, setIsPerfConfigModalOpen] = useState(false);
 
-            // Güvenlik & Kayıt Kontrol State'leri
             const [isLocked, setIsLocked] = useState(false);
             const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
             const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false);
@@ -1217,7 +1244,6 @@
             const activeClass = classes.find(c => String(c.id) === String(activeClassId)) || (classes.length > 0 ? classes[0] : null);
             const activePerfConfig = tempSettings.perfConfig || DEFAULT_PERF_CONFIG;
 
-            // Kaydedilmemiş değişiklikleri canlı hesapla
             const pendingChanges = useMemo(() => {
                 if (isLoading) return [];
                 return computePendingChanges(savedClasses, classes, settings, tempSettings);
@@ -1229,7 +1255,6 @@
                 isDirtyRef.current = hasUnsavedChanges;
             }, [hasUnsavedChanges]);
 
-            // Tarayıcı kapatma / yenileme koruması
             useEffect(() => {
                 const handleBeforeUnload = (e) => {
                     if (isDirtyRef.current) {
@@ -1242,7 +1267,6 @@
                 return () => window.removeEventListener('beforeunload', handleBeforeUnload);
             }, []);
 
-            // Cmd+S / Ctrl+S kısayolu ile kayıt onay penceresini açma
             useEffect(() => {
                 const handleKeyDown = (e) => {
                     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
@@ -1277,7 +1301,6 @@
                 return Math.max(0, Math.min(100, sc));
             };
 
-            // Veritabanına kesin kayıt işlemi
             const executeCommitSave = useCallback(() => {
                 if (!user || !db) return;
                 const syncedClasses = classes.map(cls => ({
@@ -1310,7 +1333,6 @@
                 });
             }, [user, classes, tempSettings]);
 
-            // Kaydedilmemiş tüm değişiklikleri iptal et (son kayıtlı duruma dön)
             const executeDiscardAll = useCallback(() => {
                 setClasses(JSON.parse(JSON.stringify(savedClasses)));
                 setTempSettings(JSON.parse(JSON.stringify(settings)));
@@ -1321,7 +1343,6 @@
                 setTimeout(() => setSaveToastMsg(''), 3000);
             }, [savedClasses, settings]);
 
-            // Sekme / Sınıf / Dönem / Çıkış geçiş koruması
             const guardNavigation = useCallback((actionFn) => {
                 if (isDirtyRef.current) {
                     setPendingNavigation(() => actionFn);
@@ -1379,7 +1400,6 @@
                     setIsLoading(true);
                     const docRef = db.collection('userData').doc(user.uid);
                     const unsubscribe = docRef.onSnapshot(doc => {
-                        // Kaydedilmemiş değişiklik varken uzaktan gelen snapshot taslağı ezmesin
                         if (isDirtyRef.current) return;
 
                         if (doc.exists) {
@@ -1532,10 +1552,12 @@
                     const rows = chunk.map((s, idx) => {
                         const globalIdx = i * studentsPerPage + idx + 1;
                         const w = s.writtenExams?.[donemKey] || { sinav1: {}, sinav2: {} };
-                        const sp1 = s.speakingExams?.[donemKey]?.sinav1 || {};
-                        const sp2 = s.speakingExams?.[donemKey]?.sinav2 || {};
-                        const k1 = criteria.reduce((sum, c) => sum + (Number(sp1[c.id]) || 0), 0);
-                        const k2 = criteria.reduce((sum, c) => sum + (Number(sp2[c.id]) || 0), 0);
+                        const sp1 = s.speakingExams?.[donemKey]?.sinav1;
+                        const sp2 = s.speakingExams?.[donemKey]?.sinav2;
+                        const hasK1 = !!(sp1 && Object.values(sp1).some(v => v !== null && v !== undefined && v !== ''));
+                        const hasK2 = !!(sp2 && Object.values(sp2).some(v => v !== null && v !== undefined && v !== ''));
+                        const k1 = hasK1 ? criteria.reduce((sum, c) => sum + (Number(sp1[c.id]) || 0), 0) : null;
+                        const k2 = hasK2 ? criteria.reduce((sum, c) => sum + (Number(sp2[c.id]) || 0), 0) : null;
 
                         const tot1 = calculateCombinedExamGrade(w.sinav1?.yazili, w.sinav1?.dinleme, k1);
                         const tot2 = calculateCombinedExamGrade(w.sinav2?.yazili, w.sinav2?.dinleme, k2);
@@ -1546,11 +1568,11 @@
                             <td style="border: 1px solid #333; padding: 5px; text-align: left;">${s.name}</td>
                             <td style="border: 1px solid #333; padding: 5px;">${w.sinav1?.yazili ?? '-'}</td>
                             <td style="border: 1px solid #333; padding: 5px;">${w.sinav1?.dinleme ?? '-'}</td>
-                            <td style="border: 1px solid #333; padding: 5px;">${k1 || '-'}</td>
+                            <td style="border: 1px solid #333; padding: 5px;">${k1 ?? '-'}</td>
                             <td style="border: 1px solid #333; padding: 5px; background-color: #e0f2fe; font-weight: bold;">${tot1 ?? '-'}</td>
                             <td style="border: 1px solid #333; padding: 5px;">${w.sinav2?.yazili ?? '-'}</td>
                             <td style="border: 1px solid #333; padding: 5px;">${w.sinav2?.dinleme ?? '-'}</td>
-                            <td style="border: 1px solid #333; padding: 5px;">${k2 || '-'}</td>
+                            <td style="border: 1px solid #333; padding: 5px;">${k2 ?? '-'}</td>
                             <td style="border: 1px solid #333; padding: 5px; background-color: #ffedd5; font-weight: bold;">${tot2 ?? '-'}</td>
                             <td style="border: 1px solid #333; padding: 5px; background-color: #dcfce7; font-weight: bold;">${ort}</td>
                         </tr>`;
@@ -1773,7 +1795,7 @@
                 const donemKey = semester === 1 ? 'donem1' : 'donem2';
                 const sinavKey = examNumber === 1 ? 'sinav1' : 'sinav2';
                 const criteria = getClassSpeakingCriteria(activeClass);
-                const distributedScores = distributeSpeakingScoreToCriteria(targetScore, criteria);
+                const distributedScores = targetScore === null ? null : distributeSpeakingScoreToCriteria(targetScore, criteria);
 
                 setClasses(prev => prev.map(cls => {
                     if (String(cls.id) !== String(activeClass.id)) return cls;
@@ -2419,16 +2441,18 @@
                                         </div>
 
                                         <p className="text-xs text-slate-400 mb-4 bg-slate-900/50 p-2.5 rounded-lg border border-slate-700/60">
-                                            💡 <b>İpucu:</b> Kutucuğa doğrudan toplam notu (örn: <b>85</b>) yazıp <b>Enter</b>'a basarsanız puanlar kriterlere otomatik dağıtılır ve <b>Sınavlar (70-15-15)</b> sekmesine de yansır. İşiniz bitince <b>Kaydet</b> butonuna basarak onaylayın.
+                                            💡 <b>İpucu:</b> Kutucuğa doğrudan toplam notu (örn: <b>85</b>) yazdığınızda puanlar kriterlere otomatik dağıtılır ve <b>Sınavlar (70-15-15)</b> sekmesine de yansır. İşiniz bitince <b>Kaydet</b> butonuna basarak onaylayın.
                                         </p>
 
                                         <div className="space-y-2.5">
                                             {activeClass.students.map((student, index) => {
                                                 const donemKey = activeSemester === 1 ? 'donem1' : 'donem2';
-                                                const s1 = student.speakingExams?.[donemKey]?.sinav1 || {};
-                                                const s2 = student.speakingExams?.[donemKey]?.sinav2 || {};
-                                                const total1 = currentCriteria.reduce((sum, c) => sum + (Number(s1[c.id]) || 0), 0);
-                                                const total2 = currentCriteria.reduce((sum, c) => sum + (Number(s2[c.id]) || 0), 0);
+                                                const s1Obj = student.speakingExams?.[donemKey]?.sinav1;
+                                                const s2Obj = student.speakingExams?.[donemKey]?.sinav2;
+                                                const hasK1 = !!(s1Obj && Object.values(s1Obj).some(v => v !== null && v !== undefined && v !== ''));
+                                                const hasK2 = !!(s2Obj && Object.values(s2Obj).some(v => v !== null && v !== undefined && v !== ''));
+                                                const total1 = hasK1 ? currentCriteria.reduce((sum, c) => sum + (Number(s1Obj[c.id]) || 0), 0) : 0;
+                                                const total2 = hasK2 ? currentCriteria.reduce((sum, c) => sum + (Number(s2Obj[c.id]) || 0), 0) : 0;
                                                 return (
                                                     <div key={student.id} className="bg-slate-800/50 rounded-lg p-3.5 border border-slate-700/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                                         <div className="font-medium text-white">
@@ -2442,6 +2466,7 @@
                                                                 <QuickSpeakingScoreInput
                                                                     disabled={isLocked}
                                                                     totalScore={total1}
+                                                                    hasScore={hasK1}
                                                                     onQuickDistribute={(val) => handleQuickDistributeSpeakingScore(student.id, activeSemester, 1, val)}
                                                                 />
                                                                 <button disabled={isLocked} onClick={() => handleOpenSpeakingModal(student, activeSemester, 1)} className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-1 px-3 rounded disabled:opacity-40">Puanla</button>
@@ -2451,6 +2476,7 @@
                                                                 <QuickSpeakingScoreInput
                                                                     disabled={isLocked}
                                                                     totalScore={total2}
+                                                                    hasScore={hasK2}
                                                                     onQuickDistribute={(val) => handleQuickDistributeSpeakingScore(student.id, activeSemester, 2, val)}
                                                                 />
                                                                 <button disabled={isLocked} onClick={() => handleOpenSpeakingModal(student, activeSemester, 2)} className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-1 px-3 rounded disabled:opacity-40">Puanla</button>
@@ -2641,7 +2667,6 @@
                         )}
                     </div>
 
-                    {/* SABİT ALT KAYDETME & GÜVENLİK ÇUBUĞU */}
                     {hasUnsavedChanges && (
                         <div className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[95%] max-w-4xl bg-slate-900/95 backdrop-blur-md border-2 border-amber-500/80 rounded-2xl shadow-2xl px-4 py-3 z-40 flex flex-col sm:flex-row justify-between items-center gap-3 fade-in">
                             <div className="flex items-center gap-2.5 text-sm">
@@ -2670,7 +2695,6 @@
                         </div>
                     )}
 
-                    {/* KAYDETME ONAY & DEĞİŞİKLİK ÖZETİ MODALI */}
                     {isSaveModalOpen && (
                         <SaveConfirmModal
                             changes={pendingChanges}
@@ -2680,7 +2704,6 @@
                         />
                     )}
 
-                    {/* TÜM DEĞİŞİKLİKLERİ İPTAL ONAY MODALI */}
                     {isDiscardConfirmOpen && (
                         <ConfirmDialogModal
                             title="Değişiklikleri İptal Et"
@@ -2691,7 +2714,6 @@
                         />
                     )}
 
-                    {/* KAYDETMEDEN ÇIKIŞ / SEKME GEÇİŞ UYARI MODALI */}
                     {pendingNavigation && (
                         <UnsavedNavigationModal
                             changes={pendingChanges}
