@@ -6,7 +6,7 @@
     <title>Performans Paneli</title>
     <meta name="theme-color" content="#1e293b">
     <script>
-        // Mac Trackpad ve fare tekerleği ile kaydırma yaparken notların kazara değişmesini engeller
+        // Mac Trackpad ve fare tekerleği ile kaydırırken sayı kutularının değişmesini engeller
         window.addEventListener('wheel', function(e) {
             if (document.activeElement && document.activeElement.type === 'number') {
                 document.activeElement.blur();
@@ -45,7 +45,7 @@
     <div id="root" class="w-full max-w-7xl"></div>
 
     <script type="text/babel">
-        const { useState, useEffect, Fragment, useCallback, memo, Component, useRef } = React;
+        const { useState, useEffect, Fragment, useCallback, memo, Component, useRef, useMemo } = React;
 
         class ErrorBoundary extends Component {
             constructor(props) {
@@ -85,14 +85,79 @@
         const auth = firebase.auth();
         const db = firebase.firestore();
 
-        const ConfirmDialogModal = ({ title, message, confirmText = 'Evet, Sil', onConfirm, onCancel }) => (
+        const ConfirmDialogModal = ({ title, message, confirmText = 'Evet, Sil', confirmClass = 'bg-red-600 hover:bg-red-700', onConfirm, onCancel }) => (
             <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[70] p-4 fade-in">
                 <div className="bg-slate-800 rounded-xl p-6 border border-red-500/50 max-w-md w-full shadow-2xl">
-                    <h3 className="text-lg font-bold text-red-400 mb-2">{title || 'Silme Onayı'}</h3>
+                    <h3 className="text-lg font-bold text-red-400 mb-2">{title || 'Onay'}</h3>
                     <p className="text-slate-200 text-sm mb-6 leading-relaxed">{message}</p>
                     <div className="flex justify-end gap-3">
-                        <button type="button" onClick={onCancel} className="py-2 px-4 bg-slate-600 hover:bg-slate-500 text-white rounded-lg text-sm font-semibold">Hayır, Vazgeç</button>
-                        <button type="button" onClick={onConfirm} className="py-2 px-5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold text-sm shadow">{confirmText}</button>
+                        <button type="button" onClick={onCancel} className="py-2 px-4 bg-slate-600 hover:bg-slate-500 text-white rounded-lg text-sm font-semibold">Vazgeç</button>
+                        <button type="button" onClick={onConfirm} className={`py-2 px-5 text-white rounded-lg font-bold text-sm shadow ${confirmClass}`}>{confirmText}</button>
+                    </div>
+                </div>
+            </div>
+        );
+
+        const SaveConfirmModal = ({ changes, onConfirmSave, onDiscardAll, onCancel }) => (
+            <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[75] p-4 fade-in">
+                <div className="bg-slate-800 rounded-xl border border-emerald-500/50 max-w-2xl w-full shadow-2xl flex flex-col max-h-[85vh]">
+                    <div className="p-5 border-b border-slate-700 flex justify-between items-center">
+                        <div>
+                            <h3 className="text-lg font-bold text-emerald-400">Değişiklikleri Kaydetme Onayı</h3>
+                            <p className="text-xs text-slate-400 mt-0.5">
+                                Toplam <b className="text-white">{changes.length}</b> değişiklik veritabanına yazılacak. Hatalı bir giriş varsa kontrol edebilirsiniz.
+                            </p>
+                        </div>
+                        <button onClick={onCancel} className="text-slate-400 hover:text-white p-1">✕</button>
+                    </div>
+                    <div className="p-4 overflow-y-auto flex-1 space-y-2">
+                        {changes.map((ch, idx) => (
+                            <div key={idx} className="bg-slate-900/70 border border-slate-700/70 rounded-lg px-3 py-2 text-xs sm:text-sm flex items-start gap-2">
+                                <span className="text-amber-400 font-bold shrink-0">{idx + 1}.</span>
+                                <span className="text-slate-200">{ch}</span>
+                            </div>
+                        ))}
+                    </div>
+                    <div className="p-4 border-t border-slate-700 bg-slate-800/90 flex flex-wrap justify-between items-center gap-2">
+                        <button type="button" onClick={onDiscardAll} className="py-2 px-3.5 bg-red-600/20 hover:bg-red-600/40 border border-red-500/40 text-red-300 rounded-lg text-xs sm:text-sm font-semibold">
+                            ↩️ Değişiklikleri İptal Et
+                        </button>
+                        <div className="flex gap-2">
+                            <button type="button" onClick={onCancel} className="py-2 px-4 bg-slate-600 hover:bg-slate-500 text-white rounded-lg text-sm font-semibold">Geri Dön</button>
+                            <button type="button" onClick={onConfirmSave} className="py-2 px-5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-sm shadow">
+                                ✓ Onayla ve Kaydet
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+
+        const UnsavedNavigationModal = ({ changes, onSaveAndContinue, onDiscardAndContinue, onCancel }) => (
+            <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[80] p-4 fade-in">
+                <div className="bg-slate-800 rounded-xl border border-amber-500/60 max-w-lg w-full shadow-2xl p-6">
+                    <h3 className="text-lg font-bold text-amber-400 mb-2">⚠️ Kaydedilmemiş Değişiklikler Var</h3>
+                    <p className="text-slate-200 text-sm mb-3 leading-relaxed">
+                        Şu anda <b className="text-amber-300">{changes.length} adet</b> kaydedilmemiş değişiklik bulunuyor. Kaydetmeden çıkarsanız bu değişiklikler iptal edilecektir.
+                    </p>
+                    <div className="bg-slate-900/70 border border-slate-700 rounded-lg p-3 max-h-40 overflow-y-auto mb-5 space-y-1.5">
+                        {changes.slice(0, 8).map((ch, idx) => (
+                            <div key={idx} className="text-xs text-slate-300">• {ch}</div>
+                        ))}
+                        {changes.length > 8 && (
+                            <div className="text-xs text-amber-400 font-semibold">... ve {changes.length - 8} değişiklik daha</div>
+                        )}
+                    </div>
+                    <div className="flex flex-col sm:flex-row justify-end gap-2">
+                        <button type="button" onClick={onCancel} className="py-2 px-4 bg-slate-600 hover:bg-slate-500 text-white rounded-lg text-sm font-semibold">
+                            Vazgeç (Kal)
+                        </button>
+                        <button type="button" onClick={onDiscardAndContinue} className="py-2 px-4 bg-red-600/80 hover:bg-red-600 text-white rounded-lg text-sm font-semibold">
+                            Kaydetmeden Geç
+                        </button>
+                        <button type="button" onClick={onSaveAndContinue} className="py-2 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-sm shadow">
+                            💾 Kaydet ve Geç
+                        </button>
                     </div>
                 </div>
             </div>
@@ -318,6 +383,168 @@
             const result = {};
             items.forEach(it => { result[it.id] = it.val; });
             return result;
+        };
+
+        // Son kaydedilen verilerle mevcut taslak arasındaki tüm farkları insan okunabilir liste olarak hesaplar
+        const computePendingChanges = (savedClasses, draftClasses, savedSettings, draftSettings) => {
+            const changes = [];
+            const fmt = (v) => (v === null || v === undefined || v === '' ? 'Boş' : v);
+
+            // 1. Ayarlar kontrolü
+            if (savedSettings && draftSettings) {
+                const settingLabels = {
+                    teacherName: 'Öğretmen Adı',
+                    schoolName: 'Okul Adı',
+                    branchName: 'Branş',
+                    inClassPlus: 'Sınıf İçi Artı Puanı',
+                    inClassMinus: 'Sınıf İçi Eksi Puanı',
+                    homeworkPlus: 'Ödev Artı Puanı',
+                    homeworkMinus: 'Ödev Eksi Puanı',
+                    baseScore: 'Başlangıç Sözlü Puanı'
+                };
+                Object.keys(settingLabels).forEach(k => {
+                    if (savedSettings[k] !== draftSettings[k]) {
+                        changes.push(`Ayarlar • ${settingLabels[k]}: ${fmt(savedSettings[k])} → ${fmt(draftSettings[k])}`);
+                    }
+                });
+                if (JSON.stringify(savedSettings.perfConfig || DEFAULT_PERF_CONFIG) !== JSON.stringify(draftSettings.perfConfig || DEFAULT_PERF_CONFIG)) {
+                    changes.push('Ayarlar • Performans Notu kalemleri ve yüzdelik oranları güncellendi');
+                }
+            }
+
+            const perfCfg = (draftSettings && draftSettings.perfConfig) || DEFAULT_PERF_CONFIG;
+            const allPerfItems = [...(perfCfg.perf1Items || []), ...(perfCfg.perf2Items || [])];
+
+            const savedMap = new Map((savedClasses || []).map(c => [String(c.id), c]));
+            const draftMap = new Map((draftClasses || []).map(c => [String(c.id), c]));
+
+            // 2. Silinen sınıflar
+            (savedClasses || []).forEach(sc => {
+                if (!draftMap.has(String(sc.id))) {
+                    changes.push(`Sınıf Silindi • ${sc.name} (${(sc.students || []).length} öğrenci)`);
+                }
+            });
+
+            // 3. Eklenen veya güncellenen sınıflar
+            (draftClasses || []).forEach(dc => {
+                const sc = savedMap.get(String(dc.id));
+                if (!sc) {
+                    changes.push(`Yeni Sınıf Eklendi • ${dc.name} (${(dc.students || []).length} öğrenci)`);
+                    return;
+                }
+
+                // Kitap başlıkları
+                ['donem1', 'donem2'].forEach((dk, dIdx) => {
+                    ['kitap1', 'kitap2'].forEach((kk, kIdx) => {
+                        const oldT = sc.bookTitles?.[dk]?.[kk] || '';
+                        const newT = dc.bookTitles?.[dk]?.[kk] || '';
+                        if (oldT !== newT) {
+                            changes.push(`${dc.name} • ${dIdx + 1}. Dönem ${kIdx + 1}. Kitap Adı: ${fmt(oldT)} → ${fmt(newT)}`);
+                        }
+                    });
+                });
+
+                // Konuşma kriterleri
+                if (JSON.stringify(sc.speakingCriteria || []) !== JSON.stringify(dc.speakingCriteria || [])) {
+                    changes.push(`${dc.name} • Konuşma Sınavı değerlendirme kriterleri güncellendi`);
+                }
+
+                const criteria = (dc.speakingCriteria && dc.speakingCriteria.length > 0)
+                    ? dc.speakingCriteria
+                    : (dc.name && String(dc.name).trim().startsWith('9') ? NINTH_GRADE_SPEAKING_PRESET : DEFAULT_SPEAKING_PRESET);
+
+                const savedStMap = new Map((sc.students || []).map(s => [String(s.id), s]));
+                const draftStMap = new Map((dc.students || []).map(s => [String(s.id), s]));
+
+                const addedStudents = [];
+                const removedStudents = [];
+
+                (sc.students || []).forEach(ss => {
+                    if (!draftStMap.has(String(ss.id))) removedStudents.push(ss);
+                });
+
+                (dc.students || []).forEach(ds => {
+                    const ss = savedStMap.get(String(ds.id));
+                    if (!ss) {
+                        addedStudents.push(ds);
+                        return;
+                    }
+
+                    const stTag = `${dc.name} | ${ds.schoolNumber ? '[' + ds.schoolNumber + '] ' : ''}${ds.name}`;
+
+                    if (ss.name !== ds.name) changes.push(`${stTag} • Ad Soyad: ${ss.name} → ${ds.name}`);
+                    if (String(ss.schoolNumber || '') !== String(ds.schoolNumber || '')) changes.push(`${stTag} • Okul No: ${fmt(ss.schoolNumber)} → ${fmt(ds.schoolNumber)}`);
+                    if ((ss.notes || '') !== (ds.notes || '')) changes.push(`${stTag} • Öğrenci notu güncellendi`);
+
+                    ['donem1', 'donem2'].forEach((dk, dIdx) => {
+                        const dLabel = `${dIdx + 1}. Dönem`;
+
+                        // Artı / Eksi
+                        const scoreFields = [
+                            ['inClassPlus', 'Sınıf İçi (+)'],
+                            ['inClassMinus', 'Sınıf İçi (-)'],
+                            ['homeworkPlus', 'Ödev (+)'],
+                            ['homeworkMinus', 'Ödev (-)']
+                        ];
+                        scoreFields.forEach(([f, label]) => {
+                            const oldV = Number(ss.scores?.[dk]?.[f]) || 0;
+                            const newV = Number(ds.scores?.[dk]?.[f]) || 0;
+                            if (oldV !== newV) {
+                                changes.push(`${stTag} • ${dLabel} ${label}: ${oldV} → ${newV}`);
+                            }
+                        });
+
+                        // Performans Notları (otomatik senkronize olmayanlar + elle değiştirilenler)
+                        allPerfItems.forEach(item => {
+                            const oldV = ss.assessments?.[dk]?.[item.id] ?? null;
+                            const newV = ds.assessments?.[dk]?.[item.id] ?? null;
+                            if (oldV !== newV) {
+                                const oldScoresStr = JSON.stringify(ss.scores?.[dk] || {});
+                                const newScoresStr = JSON.stringify(ds.scores?.[dk] || {});
+                                if (item.isAutoSync && oldScoresStr !== newScoresStr) return;
+                                changes.push(`${stTag} • ${dLabel} ${item.label}: ${fmt(oldV)} → ${fmt(newV)}`);
+                            }
+                        });
+
+                        // Yazılı & Dinleme Sınavları
+                        ['sinav1', 'sinav2'].forEach((sk, sIdx) => {
+                            const oldY = ss.writtenExams?.[dk]?.[sk]?.yazili ?? null;
+                            const newY = ds.writtenExams?.[dk]?.[sk]?.yazili ?? null;
+                            if (oldY !== newY) {
+                                changes.push(`${stTag} • ${dLabel} ${sIdx + 1}. Yazılı (%70): ${fmt(oldY)} → ${fmt(newY)}`);
+                            }
+                            const oldD = ss.writtenExams?.[dk]?.[sk]?.dinleme ?? null;
+                            const newD = ds.writtenExams?.[dk]?.[sk]?.dinleme ?? null;
+                            if (oldD !== newD) {
+                                changes.push(`${stTag} • ${dLabel} ${sIdx + 1}. Dinleme (%15): ${fmt(oldD)} → ${fmt(newD)}`);
+                            }
+
+                            // Konuşma Sınavı
+                            const oldSp = ss.speakingExams?.[dk]?.[sk] || null;
+                            const newSp = ds.speakingExams?.[dk]?.[sk] || null;
+                            if (JSON.stringify(oldSp) !== JSON.stringify(newSp)) {
+                                const oldSum = oldSp ? criteria.reduce((sum, c) => sum + (Number(oldSp[c.id]) || 0), 0) : null;
+                                const newSum = newSp ? criteria.reduce((sum, c) => sum + (Number(newSp[c.id]) || 0), 0) : null;
+                                changes.push(`${stTag} • ${dLabel} ${sIdx + 1}. Konuşma Sınavı: ${fmt(oldSum)} → ${fmt(newSum)}`);
+                            }
+                        });
+                    });
+                });
+
+                if (addedStudents.length > 3) {
+                    changes.push(`${dc.name} • ${addedStudents.length} yeni öğrenci eklendi`);
+                } else {
+                    addedStudents.forEach(s => changes.push(`${dc.name} • Yeni Öğrenci Eklendi: ${s.schoolNumber ? '[' + s.schoolNumber + '] ' : ''}${s.name}`));
+                }
+
+                if (removedStudents.length > 3) {
+                    changes.push(`${dc.name} • ${removedStudents.length} öğrenci silindi`);
+                } else {
+                    removedStudents.forEach(s => changes.push(`${dc.name} • Öğrenci Silindi: ${s.schoolNumber ? '[' + s.schoolNumber + '] ' : ''}${s.name}`));
+                }
+            });
+
+            return changes;
         };
 
         const focusClasses = "focus:outline-none focus:ring-2 focus:ring-blue-500";
@@ -548,7 +775,7 @@
                             <button type="button" onClick={() => onCopyCriteriaToAll(items)} className="py-2 px-4 bg-indigo-600/80 hover:bg-indigo-600 text-white rounded-lg text-sm font-semibold">Tüm Sınıflara Uygula</button>
                             <div className="flex gap-3">
                                 <button type="button" onClick={onClose} className="py-2 px-5 bg-slate-600 text-white rounded-lg text-sm">Vazgeç</button>
-                                <button type="button" onClick={() => onSaveCriteria(items)} className="py-2 px-5 bg-green-600 text-white rounded-lg font-bold text-sm">Kaydet</button>
+                                <button type="button" onClick={() => onSaveCriteria(items)} className="py-2 px-5 bg-green-600 text-white rounded-lg font-bold text-sm">Uygula</button>
                             </div>
                         </div>
                     </div>
@@ -645,8 +872,8 @@
                         <div className="p-5 border-t border-slate-700 flex justify-between items-center bg-slate-800/90">
                             <div className="text-white font-bold text-lg">Toplam Puan: <span className="text-green-400 text-2xl">{totalScore}</span> / {maxPossible}</div>
                             <div className="flex gap-3">
-                                <button onClick={onClose} className="py-2 px-5 bg-slate-600 text-white rounded-lg text-sm">Kapat</button>
-                                <button onClick={onSave} className="py-2 px-6 bg-blue-600 text-white rounded-lg font-bold text-sm">Kaydet</button>
+                                <button onClick={onClose} className="py-2 px-5 bg-slate-600 text-white rounded-lg text-sm">Vazgeç</button>
+                                <button onClick={onSave} className="py-2 px-6 bg-blue-600 text-white rounded-lg font-bold text-sm">Listeye Aktar</button>
                             </div>
                         </div>
                     </div>
@@ -654,7 +881,7 @@
             );
         });
 
-        const QuickSpeakingScoreInput = ({ totalScore, onQuickDistribute, className = "w-14" }) => {
+        const QuickSpeakingScoreInput = ({ totalScore, onQuickDistribute, className = "w-14", disabled = false }) => {
             const [val, setVal] = useState(totalScore > 0 ? String(totalScore) : '');
             useEffect(() => {
                 setVal(totalScore > 0 ? String(totalScore) : '');
@@ -672,17 +899,18 @@
                 <input
                     type="number"
                     placeholder="-"
+                    disabled={disabled}
                     title="Notu yazıp Enter'a basarsanız konuşma kriterlerine otomatik dağıtılır"
                     value={val}
                     onChange={e => setVal(e.target.value)}
                     onBlur={commitChange}
                     onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}
-                    className={`${className} p-1.5 text-center bg-slate-700 border border-amber-500/40 rounded-md font-bold text-amber-400 text-sm ${focusClasses}`}
+                    className={`${className} p-1.5 text-center bg-slate-700 border border-amber-500/40 rounded-md font-bold text-amber-400 text-sm disabled:opacity-60 ${focusClasses}`}
                 />
             );
         };
 
-        const StudentExam701515Card = memo(({ student, index, semester, criteria, onExamPartChange, onSpeakingScoreChange, onOpenSpeakingModal }) => {
+        const StudentExam701515Card = memo(({ student, index, semester, criteria, onExamPartChange, onSpeakingScoreChange, onOpenSpeakingModal, isLocked }) => {
             const donemKey = semester === 1 ? 'donem1' : 'donem2';
             const wExams = student.writtenExams?.[donemKey] || { sinav1: { yazili: null, dinleme: null }, sinav2: { yazili: null, dinleme: null } };
             const s1Scores = student.speakingExams?.[donemKey]?.sinav1 || {};
@@ -695,24 +923,17 @@
             const sinav2Total = calculateCombinedExamGrade(wExams.sinav2?.yazili, wExams.sinav2?.dinleme, konusma2);
 
             const PartInput = ({ sinavKey, field, label }) => {
-                const initVal = wExams[sinavKey]?.[field];
-                const [val, setVal] = useState(initVal === null || initVal === undefined ? '' : initVal);
-                useEffect(() => {
-                    const nextVal = wExams[sinavKey]?.[field];
-                    setVal(nextVal === null || nextVal === undefined ? '' : nextVal);
-                }, [wExams[sinavKey]?.[field]]);
-
+                const currentVal = wExams[sinavKey]?.[field];
                 return (
                     <div className="flex justify-between items-center space-x-2">
                         <label className="text-slate-300 text-sm">{label}</label>
                         <input
                             type="number"
                             placeholder="-"
-                            value={val}
-                            onChange={e => setVal(e.target.value)}
-                            onBlur={e => onExamPartChange(student.id, donemKey, sinavKey, field, e.target.value)}
-                            onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}
-                            className={`w-20 p-1.5 text-center bg-slate-700 border border-slate-600 rounded-md text-white font-semibold text-sm ${focusClasses}`}
+                            disabled={isLocked}
+                            value={currentVal === null || currentVal === undefined ? '' : currentVal}
+                            onChange={e => onExamPartChange(student.id, donemKey, sinavKey, field, e.target.value)}
+                            className={`w-20 p-1.5 text-center bg-slate-700 border border-slate-600 rounded-md text-white font-semibold text-sm disabled:opacity-60 ${focusClasses}`}
                         />
                     </div>
                 );
@@ -749,15 +970,16 @@
                                     <span className="text-amber-300 text-sm font-medium">1. Konuşma Sınavı (%15)</span>
                                     <button
                                         type="button"
+                                        disabled={isLocked}
                                         onClick={() => onOpenSpeakingModal(student, semester, 1)}
-                                        className="text-[11px] bg-blue-600/40 hover:bg-blue-600 text-blue-200 px-2 py-0.5 rounded border border-blue-500/40"
-                                        title="Kriterleri Gör / Düzenle"
+                                        className="text-[11px] bg-blue-600/40 hover:bg-blue-600 text-blue-200 px-2 py-0.5 rounded border border-blue-500/40 disabled:opacity-40"
                                     >
                                         Kriterler
                                     </button>
                                 </div>
                                 <QuickSpeakingScoreInput
                                     className="w-20"
+                                    disabled={isLocked}
                                     totalScore={konusma1}
                                     onQuickDistribute={(val) => onSpeakingScoreChange(student.id, semester, 1, val)}
                                 />
@@ -776,15 +998,16 @@
                                     <span className="text-amber-300 text-sm font-medium">2. Konuşma Sınavı (%15)</span>
                                     <button
                                         type="button"
+                                        disabled={isLocked}
                                         onClick={() => onOpenSpeakingModal(student, semester, 2)}
-                                        className="text-[11px] bg-blue-600/40 hover:bg-blue-600 text-blue-200 px-2 py-0.5 rounded border border-blue-500/40"
-                                        title="Kriterleri Gör / Düzenle"
+                                        className="text-[11px] bg-blue-600/40 hover:bg-blue-600 text-blue-200 px-2 py-0.5 rounded border border-blue-500/40 disabled:opacity-40"
                                     >
                                         Kriterler
                                     </button>
                                 </div>
                                 <QuickSpeakingScoreInput
                                     className="w-20"
+                                    disabled={isLocked}
                                     totalScore={konusma2}
                                     onQuickDistribute={(val) => onSpeakingScoreChange(student.id, semester, 2, val)}
                                 />
@@ -795,7 +1018,7 @@
             );
         });
 
-        const StudentAssessmentCard = memo(({ student, index, semester, onScoreChange, perfConfig }) => {
+        const StudentAssessmentCard = memo(({ student, index, semester, onScoreChange, perfConfig, isLocked }) => {
             const donemKey = semester === 1 ? 'donem1' : 'donem2';
             const assessment = student.assessments?.[donemKey] || {};
             const pConfig = perfConfig || DEFAULT_PERF_CONFIG;
@@ -807,8 +1030,7 @@
 
             const NoteInput = ({ item }) => {
                 const type = item.id;
-                const [val, setVal] = useState(assessment[type] === null || assessment[type] === undefined ? '' : assessment[type]);
-                useEffect(() => { setVal(assessment[type] === null || assessment[type] === undefined ? '' : assessment[type]); }, [assessment[type]]);
+                const currentVal = assessment[type];
                 return (
                     <div className="flex justify-between items-center space-x-2">
                         <label className="text-slate-400 text-sm">
@@ -816,10 +1038,10 @@
                         </label>
                         <input
                             type="number"
-                            value={val}
-                            onChange={e => setVal(e.target.value)}
-                            onBlur={e => onScoreChange(student.id, donemKey, type, e.target.value)}
-                            className={`w-20 p-1.5 text-center bg-slate-700 rounded-md text-white font-semibold ${focusClasses}`}
+                            disabled={isLocked}
+                            value={currentVal === null || currentVal === undefined ? '' : currentVal}
+                            onChange={e => onScoreChange(student.id, donemKey, type, e.target.value)}
+                            className={`w-20 p-1.5 text-center bg-slate-700 rounded-md text-white font-semibold disabled:opacity-60 ${focusClasses}`}
                         />
                     </div>
                 );
@@ -852,11 +1074,12 @@
             );
         });
 
-        const SmartScoreButton = ({ label, colorClass, onIncrement, onDecrement }) => {
+        const SmartScoreButton = ({ label, colorClass, onIncrement, onDecrement, disabled }) => {
             const timerRef = useRef(null);
             const longPressTriggered = useRef(false);
 
             const handleTouchStart = () => {
+                if (disabled) return;
                 longPressTriggered.current = false;
                 timerRef.current = setTimeout(() => {
                     longPressTriggered.current = true;
@@ -872,6 +1095,7 @@
             };
 
             const handleClick = () => {
+                if (disabled) return;
                 if (longPressTriggered.current) {
                     longPressTriggered.current = false;
                     return;
@@ -881,33 +1105,34 @@
 
             const handleContextMenu = (e) => {
                 e.preventDefault();
-                onDecrement();
+                if (!disabled) onDecrement();
             };
 
             return (
                 <button
                     type="button"
+                    disabled={disabled}
                     onClick={handleClick}
                     onContextMenu={handleContextMenu}
                     onTouchStart={handleTouchStart}
                     onTouchEnd={handleTouchEnd}
                     onTouchCancel={handleTouchEnd}
                     title="Tıkla: +1 Ekle | Sağ Tıkla veya Basılı Tut: 1 Azalt (Geri Al)"
-                    className={`w-7 h-7 rounded-full font-bold select-none transition-transform active:scale-90 ${colorClass}`}
+                    className={`w-7 h-7 rounded-full font-bold select-none transition-transform active:scale-90 disabled:opacity-40 ${colorClass}`}
                 >
                     {label}
                 </button>
             );
         };
 
-        const StudentScoreRow = memo(({ student, scores, index, onUpdateScore, onManualChange, onDelete, onOpenNotes, onOpenEdit, calculateGrade }) => {
+        const StudentScoreRow = memo(({ student, scores, index, onUpdateScore, onManualChange, onDelete, onOpenNotes, onOpenEdit, calculateGrade, isLocked }) => {
             const calculatedGrade = calculateGrade(scores);
             return (
                 <div className="bg-slate-800/50 rounded-lg p-3.5 flex flex-col md:grid md:grid-cols-12 md:gap-4 md:items-center hover:bg-slate-700/40 border border-slate-700/40">
                     <div className="col-span-4 font-medium text-slate-100 flex items-center gap-2 mb-3 md:mb-0">
                         <span className="text-slate-500 font-semibold w-6">{index + 1}.</span>
-                        <button onClick={() => onDelete(student)} className="p-1 text-red-400/60 hover:text-red-400 hover:bg-red-500/10 rounded" title="Öğrenciyi Sil">✕</button>
-                        <button onClick={() => onOpenEdit(student)} className="p-1 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10 rounded" title="Bilgileri Düzenle"><EditIcon /></button>
+                        <button disabled={isLocked} onClick={() => onDelete(student)} className="p-1 text-red-400/60 hover:text-red-400 hover:bg-red-500/10 rounded disabled:opacity-30" title="Öğrenciyi Sil">✕</button>
+                        <button disabled={isLocked} onClick={() => onOpenEdit(student)} className="p-1 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10 rounded disabled:opacity-30" title="Bilgileri Düzenle"><EditIcon /></button>
                         {student.schoolNumber && <span className="text-amber-400 font-bold text-sm">[{student.schoolNumber}]</span>}
                         <span className="truncate">{student.name}</span>
                     </div>
@@ -915,19 +1140,19 @@
                         <div className="flex justify-between items-center py-1 md:p-0 md:justify-center">
                             <span className="font-bold text-slate-400 text-sm md:hidden">Sınıf İçi:</span>
                             <div className="flex items-center gap-1.5">
-                                <SmartScoreButton label="+" colorClass="bg-green-500/20 text-green-300" onIncrement={() => onUpdateScore(student.id, 'inClassPlus', 1)} onDecrement={() => onUpdateScore(student.id, 'inClassPlus', -1)} />
-                                <input type="number" value={scores.inClassPlus} onChange={e => onManualChange(student.id, 'inClassPlus', e.target.value)} className={`w-11 text-center bg-slate-700 rounded font-semibold text-green-400 py-1 ${focusClasses}`} />
-                                <input type="number" value={scores.inClassMinus} onChange={e => onManualChange(student.id, 'inClassMinus', e.target.value)} className={`w-11 text-center bg-slate-700 rounded font-semibold text-red-400 py-1 ${focusClasses}`} />
-                                <SmartScoreButton label="-" colorClass="bg-red-500/20 text-red-300" onIncrement={() => onUpdateScore(student.id, 'inClassMinus', 1)} onDecrement={() => onUpdateScore(student.id, 'inClassMinus', -1)} />
+                                <SmartScoreButton disabled={isLocked} label="+" colorClass="bg-green-500/20 text-green-300" onIncrement={() => onUpdateScore(student.id, 'inClassPlus', 1)} onDecrement={() => onUpdateScore(student.id, 'inClassPlus', -1)} />
+                                <input disabled={isLocked} type="number" value={scores.inClassPlus} onChange={e => onManualChange(student.id, 'inClassPlus', e.target.value)} className={`w-11 text-center bg-slate-700 rounded font-semibold text-green-400 py-1 disabled:opacity-60 ${focusClasses}`} />
+                                <input disabled={isLocked} type="number" value={scores.inClassMinus} onChange={e => onManualChange(student.id, 'inClassMinus', e.target.value)} className={`w-11 text-center bg-slate-700 rounded font-semibold text-red-400 py-1 disabled:opacity-60 ${focusClasses}`} />
+                                <SmartScoreButton disabled={isLocked} label="-" colorClass="bg-red-500/20 text-red-300" onIncrement={() => onUpdateScore(student.id, 'inClassMinus', 1)} onDecrement={() => onUpdateScore(student.id, 'inClassMinus', -1)} />
                             </div>
                         </div>
                         <div className="flex justify-between items-center py-1 md:p-0 md:justify-center">
                             <span className="font-bold text-slate-400 text-sm md:hidden">Ödev:</span>
                             <div className="flex items-center gap-1.5">
-                                <SmartScoreButton label="+" colorClass="bg-sky-500/20 text-sky-300" onIncrement={() => onUpdateScore(student.id, 'homeworkPlus', 1)} onDecrement={() => onUpdateScore(student.id, 'homeworkPlus', -1)} />
-                                <input type="number" value={scores.homeworkPlus} onChange={e => onManualChange(student.id, 'homeworkPlus', e.target.value)} className={`w-11 text-center bg-slate-700 rounded font-semibold text-sky-400 py-1 ${focusClasses}`} />
-                                <input type="number" value={scores.homeworkMinus} onChange={e => onManualChange(student.id, 'homeworkMinus', e.target.value)} className={`w-11 text-center bg-slate-700 rounded font-semibold text-orange-400 py-1 ${focusClasses}`} />
-                                <SmartScoreButton label="-" colorClass="bg-orange-500/20 text-orange-300" onIncrement={() => onUpdateScore(student.id, 'homeworkMinus', 1)} onDecrement={() => onUpdateScore(student.id, 'homeworkMinus', -1)} />
+                                <SmartScoreButton disabled={isLocked} label="+" colorClass="bg-sky-500/20 text-sky-300" onIncrement={() => onUpdateScore(student.id, 'homeworkPlus', 1)} onDecrement={() => onUpdateScore(student.id, 'homeworkPlus', -1)} />
+                                <input disabled={isLocked} type="number" value={scores.homeworkPlus} onChange={e => onManualChange(student.id, 'homeworkPlus', e.target.value)} className={`w-11 text-center bg-slate-700 rounded font-semibold text-sky-400 py-1 disabled:opacity-60 ${focusClasses}`} />
+                                <input disabled={isLocked} type="number" value={scores.homeworkMinus} onChange={e => onManualChange(student.id, 'homeworkMinus', e.target.value)} className={`w-11 text-center bg-slate-700 rounded font-semibold text-orange-400 py-1 disabled:opacity-60 ${focusClasses}`} />
+                                <SmartScoreButton disabled={isLocked} label="-" colorClass="bg-orange-500/20 text-orange-300" onIncrement={() => onUpdateScore(student.id, 'homeworkMinus', 1)} onDecrement={() => onUpdateScore(student.id, 'homeworkMinus', -1)} />
                             </div>
                         </div>
                     </div>
@@ -947,6 +1172,7 @@
 
         function PerformancePanel({ user }) {
             const [activeView, setActiveView] = useState('classes');
+            const [savedClasses, setSavedClasses] = useState([]);
             const [classes, setClasses] = useState([]);
             const [activeClassId, setActiveClassId] = useState(null);
             const [editingNoteStudent, setEditingNoteStudent] = useState(null);
@@ -968,7 +1194,7 @@
                 perfConfig: JSON.parse(JSON.stringify(DEFAULT_PERF_CONFIG))
             });
             const [tempSettings, setTempSettings] = useState(settings);
-            const [showSaveConfirmation, setShowSaveConfirmation] = useState(false);
+            const [saveToastMsg, setSaveToastMsg] = useState('');
             const [newClassName, setNewClassName] = useState('');
             const [newStudentNumber, setNewStudentNumber] = useState('');
             const [newStudentName, setNewStudentName] = useState('');
@@ -976,15 +1202,133 @@
             const [isParsingPdf, setIsParsingPdf] = useState(false);
             const [pdfStatusMsg, setPdfStatusMsg] = useState('');
             const [isLoading, setIsLoading] = useState(true);
-            const [tempClassData, setTempClassData] = useState(null);
             const [activeSemester, setActiveSemester] = useState(1);
             const [searchTerm, setSearchTerm] = useState('');
             const [evaluatingSpeaking, setEvaluatingSpeaking] = useState(null);
             const [isCriteriaModalOpen, setIsCriteriaModalOpen] = useState(false);
             const [isPerfConfigModalOpen, setIsPerfConfigModalOpen] = useState(false);
 
+            // Güvenlik & Kayıt Kontrol State'leri
+            const [isLocked, setIsLocked] = useState(false);
+            const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
+            const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false);
+            const [pendingNavigation, setPendingNavigation] = useState(null);
+
             const activeClass = classes.find(c => String(c.id) === String(activeClassId)) || (classes.length > 0 ? classes[0] : null);
-            const activePerfConfig = settings.perfConfig || DEFAULT_PERF_CONFIG;
+            const activePerfConfig = tempSettings.perfConfig || DEFAULT_PERF_CONFIG;
+
+            // Kaydedilmemiş değişiklikleri canlı hesapla
+            const pendingChanges = useMemo(() => {
+                if (isLoading) return [];
+                return computePendingChanges(savedClasses, classes, settings, tempSettings);
+            }, [savedClasses, classes, settings, tempSettings, isLoading]);
+
+            const hasUnsavedChanges = pendingChanges.length > 0;
+            const isDirtyRef = useRef(false);
+            useEffect(() => {
+                isDirtyRef.current = hasUnsavedChanges;
+            }, [hasUnsavedChanges]);
+
+            // Tarayıcı kapatma / yenileme koruması
+            useEffect(() => {
+                const handleBeforeUnload = (e) => {
+                    if (isDirtyRef.current) {
+                        e.preventDefault();
+                        e.returnValue = 'Kaydedilmemiş değişiklikleriniz var. Çıkmak istediğinize emin misiniz?';
+                        return e.returnValue;
+                    }
+                };
+                window.addEventListener('beforeunload', handleBeforeUnload);
+                return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+            }, []);
+
+            // Cmd+S / Ctrl+S kısayolu ile kayıt onay penceresini açma
+            useEffect(() => {
+                const handleKeyDown = (e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                        e.preventDefault();
+                        if (isDirtyRef.current) {
+                            if (document.activeElement) document.activeElement.blur();
+                            setIsSaveModalOpen(true);
+                        }
+                    }
+                };
+                window.addEventListener('keydown', handleKeyDown);
+                return () => window.removeEventListener('keydown', handleKeyDown);
+            }, []);
+
+            const syncAutoItemsInAssessment = (assessmentDonem, gradeVal, pConfig) => {
+                const updated = { ...(assessmentDonem || {}) };
+                const cfg = pConfig || DEFAULT_PERF_CONFIG;
+                const allItems = [...(cfg.perf1Items || []), ...(cfg.perf2Items || [])];
+                allItems.forEach(item => {
+                    if (item.isAutoSync) updated[item.id] = gradeVal;
+                });
+                return updated;
+            };
+
+            const calcGradeWithSettings = (scores, stg) => {
+                if (!scores) return stg.baseScore;
+                const sc = stg.baseScore +
+                    ((Number(scores.inClassPlus) || 0) * stg.inClassPlus) +
+                    ((Number(scores.inClassMinus) || 0) * stg.inClassMinus) +
+                    ((Number(scores.homeworkPlus) || 0) * stg.homeworkPlus) +
+                    ((Number(scores.homeworkMinus) || 0) * stg.homeworkMinus);
+                return Math.max(0, Math.min(100, sc));
+            };
+
+            // Veritabanına kesin kayıt işlemi
+            const executeCommitSave = useCallback(() => {
+                if (!user || !db) return;
+                const syncedClasses = classes.map(cls => ({
+                    ...cls,
+                    students: (cls.students || []).map(st => ({
+                        ...st,
+                        assessments: {
+                            donem1: syncAutoItemsInAssessment(st.assessments?.donem1, calcGradeWithSettings(st.scores?.donem1, tempSettings), tempSettings.perfConfig),
+                            donem2: syncAutoItemsInAssessment(st.assessments?.donem2, calcGradeWithSettings(st.scores?.donem2, tempSettings), tempSettings.perfConfig)
+                        }
+                    }))
+                }));
+
+                const classesCopy = JSON.parse(JSON.stringify(syncedClasses));
+                const settingsCopy = JSON.parse(JSON.stringify(tempSettings));
+
+                db.collection('userData').doc(user.uid).set({
+                    classes: classesCopy,
+                    settings: settingsCopy
+                }, { merge: true }).then(() => {
+                    setClasses(classesCopy);
+                    setSavedClasses(classesCopy);
+                    setSettings(settingsCopy);
+                    setTempSettings(settingsCopy);
+                    setIsSaveModalOpen(false);
+                    setSaveToastMsg('✓ Tüm değişiklikler güvenle kaydedildi!');
+                    setTimeout(() => setSaveToastMsg(''), 3500);
+                }).catch(err => {
+                    alert('Kaydetme sırasında hata oluştu: ' + err.message);
+                });
+            }, [user, classes, tempSettings]);
+
+            // Kaydedilmemiş tüm değişiklikleri iptal et (son kayıtlı duruma dön)
+            const executeDiscardAll = useCallback(() => {
+                setClasses(JSON.parse(JSON.stringify(savedClasses)));
+                setTempSettings(JSON.parse(JSON.stringify(settings)));
+                setLastAction(null);
+                setIsSaveModalOpen(false);
+                setIsDiscardConfirmOpen(false);
+                setSaveToastMsg('↩️ Kaydedilmemiş değişiklikler iptal edildi.');
+                setTimeout(() => setSaveToastMsg(''), 3000);
+            }, [savedClasses, settings]);
+
+            // Sekme / Sınıf / Dönem / Çıkış geçiş koruması
+            const guardNavigation = useCallback((actionFn) => {
+                if (isDirtyRef.current) {
+                    setPendingNavigation(() => actionFn);
+                } else {
+                    actionFn();
+                }
+            }, []);
 
             const exportHtmlToPdf = (htmlContent, fileName, orientation = 'portrait') => {
                 const isLandscape = orientation === 'landscape';
@@ -1015,25 +1359,6 @@
                 process(0);
             };
 
-            const syncAutoItemsInAssessment = (assessmentDonem, gradeVal, pConfig) => {
-                const updated = { ...(assessmentDonem || {}) };
-                const cfg = pConfig || DEFAULT_PERF_CONFIG;
-                const allItems = [...(cfg.perf1Items || []), ...(cfg.perf2Items || [])];
-                allItems.forEach(item => {
-                    if (item.isAutoSync) updated[item.id] = gradeVal;
-                });
-                return updated;
-            };
-
-            const persistData = useCallback((newClasses, newSettings) => {
-                if (user && db) {
-                    const updateObj = {};
-                    if (newClasses !== undefined) updateObj.classes = newClasses;
-                    if (newSettings !== undefined) updateObj.settings = newSettings;
-                    db.collection('userData').doc(user.uid).set(updateObj, { merge: true });
-                }
-            }, [user]);
-
             useEffect(() => {
                 if (activeClass && String(activeClass.id) !== String(activeClassId)) {
                     setActiveClassId(activeClass.id);
@@ -1054,26 +1379,24 @@
                     setIsLoading(true);
                     const docRef = db.collection('userData').doc(user.uid);
                     const unsubscribe = docRef.onSnapshot(doc => {
+                        // Kaydedilmemiş değişiklik varken uzaktan gelen snapshot taslağı ezmesin
+                        if (isDirtyRef.current) return;
+
                         if (doc.exists) {
                             const data = doc.data();
                             const loadedSettings = {
-                                ...settings,
+                                teacherName: '',
+                                schoolName: '',
+                                branchName: '',
+                                inClassPlus: 2,
+                                inClassMinus: -1,
+                                homeworkPlus: 5,
+                                homeworkMinus: -3,
+                                baseScore: 70,
                                 ...(data.settings || {}),
                                 perfConfig: (data.settings && data.settings.perfConfig)
                                     ? data.settings.perfConfig
                                     : JSON.parse(JSON.stringify(DEFAULT_PERF_CONFIG))
-                            };
-                            setSettings(loadedSettings);
-                            setTempSettings(loadedSettings);
-
-                            const calcSync = (scores) => {
-                                if (!scores) return loadedSettings.baseScore;
-                                const sc = loadedSettings.baseScore +
-                                    ((Number(scores.inClassPlus) || 0) * loadedSettings.inClassPlus) +
-                                    ((Number(scores.inClassMinus) || 0) * loadedSettings.inClassMinus) +
-                                    ((Number(scores.homeworkPlus) || 0) * loadedSettings.homeworkPlus) +
-                                    ((Number(scores.homeworkMinus) || 0) * loadedSettings.homeworkMinus);
-                                return Math.max(0, Math.min(100, sc));
                             };
 
                             let anyNameFixed = false;
@@ -1106,8 +1429,8 @@
                                         student.name = cleanedName;
                                         anyNameFixed = true;
                                     }
-                                    student.assessments.donem1 = syncAutoItemsInAssessment(student.assessments.donem1, calcSync(student.scores.donem1), loadedSettings.perfConfig);
-                                    student.assessments.donem2 = syncAutoItemsInAssessment(student.assessments.donem2, calcSync(student.scores.donem2), loadedSettings.perfConfig);
+                                    student.assessments.donem1 = syncAutoItemsInAssessment(student.assessments.donem1, calcGradeWithSettings(student.scores.donem1, loadedSettings), loadedSettings.perfConfig);
+                                    student.assessments.donem2 = syncAutoItemsInAssessment(student.assessments.donem2, calcGradeWithSettings(student.scores.donem2, loadedSettings), loadedSettings.perfConfig);
                                     return student;
                                 });
 
@@ -1119,14 +1442,20 @@
                                 };
                             });
 
-                            setClasses(migratedClasses);
+                            const frozenSettings = JSON.parse(JSON.stringify(loadedSettings));
+                            const frozenClasses = JSON.parse(JSON.stringify(migratedClasses));
+
+                            setSettings(frozenSettings);
+                            setTempSettings(JSON.parse(JSON.stringify(frozenSettings)));
+                            setSavedClasses(frozenClasses);
+                            setClasses(JSON.parse(JSON.stringify(frozenClasses)));
                             setActiveClassId(prevId => {
                                 if (prevId && migratedClasses.some(c => String(c.id) === String(prevId))) return prevId;
                                 return migratedClasses.length > 0 ? migratedClasses[0].id : null;
                             });
 
                             if (anyNameFixed) {
-                                docRef.set({ classes: migratedClasses }, { merge: true });
+                                docRef.set({ classes: frozenClasses }, { merge: true });
                             }
                         }
                         setIsLoading(false);
@@ -1138,51 +1467,41 @@
                 }
             }, [user]);
 
-            useEffect(() => {
-                const handler = setTimeout(() => {
-                    if (!isLoading && user && activeView === 'classes') {
-                        persistData(classes, settings);
-                    }
-                }, 1200);
-                return () => clearTimeout(handler);
-            }, [classes, settings, user, isLoading, activeView, persistData]);
-
-            useEffect(() => {
-                if (activeClass) {
-                    setTempClassData(JSON.parse(JSON.stringify(activeClass)));
-                } else {
-                    setTempClassData(null);
-                }
-            }, [activeClassId, classes, activeView]);
-
             const handleSetActiveClassId = (id) => {
-                setSearchTerm('');
-                setActiveClassId(id);
+                if (String(id) === String(activeClass?.id)) return;
+                guardNavigation(() => {
+                    setSearchTerm('');
+                    setActiveClassId(id);
+                });
             };
 
-            const handleSaveFullSettings = (newSettingsObj) => {
-                setSettings(newSettingsObj);
-                setTempSettings(newSettingsObj);
-                persistData(classes, newSettingsObj);
-                setShowSaveConfirmation(true);
-                setTimeout(() => setShowSaveConfirmation(false), 2000);
+            const handleChangeView = (viewName) => {
+                if (viewName === activeView) return;
+                guardNavigation(() => setActiveView(viewName));
+            };
+
+            const handleChangeSemester = (sem) => {
+                if (sem === activeSemester) return;
+                guardNavigation(() => setActiveSemester(sem));
+            };
+
+            const handleSignOutClick = () => {
+                guardNavigation(() => auth.signOut());
             };
 
             const handleUpdateStudentInfo = (studentId, newNo, newName) => {
                 if (!activeClass) return;
-                const updatedClasses = classes.map(c => String(c.id) === String(activeClass.id) ? {
+                setClasses(prev => prev.map(c => String(c.id) === String(activeClass.id) ? {
                     ...c,
                     students: sortStudentsList(c.students.map(s => s.id === studentId ? { ...s, schoolNumber: newNo, name: newName } : s))
-                } : c);
-                setClasses(updatedClasses);
-                persistData(updatedClasses, settings);
+                } : c));
                 setEditingStudent(null);
             };
 
             const handleExamPartChange = useCallback((studentId, donemKey, sinavKey, field, rawVal) => {
-                if (!activeClass) return;
+                if (!activeClass || isLocked) return;
                 const scoreVal = rawVal === '' ? null : Math.max(0, Math.min(100, Number(rawVal)));
-                const updatedClasses = classes.map(cls => {
+                setClasses(prev => prev.map(cls => {
                     if (String(cls.id) !== String(activeClass.id)) return cls;
                     return {
                         ...cls,
@@ -1195,10 +1514,8 @@
                             return { ...s, writtenExams: wExams };
                         })
                     };
-                });
-                setClasses(updatedClasses);
-                persistData(updatedClasses, settings);
-            }, [activeClass, classes, persistData, settings]);
+                }));
+            }, [activeClass, isLocked]);
 
             const handleGenerateExam701515Report = (semester) => {
                 if (!activeClass) return;
@@ -1239,12 +1556,12 @@
                         </tr>`;
                     }).join('');
 
-                    const footer = (i === numPages - 1) ? `<div style="text-align: right; font-size: 10px; border-top: 1px solid #ccc; padding-top: 5px; margin-top: 5mm;"><p style="font-weight: bold;">${settings.teacherName || 'Öğretmen'} (${settings.branchName || 'Branş'})</p></div>` : '<div></div>';
+                    const footer = (i === numPages - 1) ? `<div style="text-align: right; font-size: 10px; border-top: 1px solid #ccc; padding-top: 5px; margin-top: 5mm;"><p style="font-weight: bold;">${tempSettings.teacherName || 'Öğretmen'} (${tempSettings.branchName || 'Branş'})</p></div>` : '<div></div>';
 
                     htmlContent += `<div style="box-sizing: border-box; width: 210mm; height: 297mm; padding: 15mm 15mm 22mm 15mm; background: white; color: black; font-family: sans-serif; display: flex; flex-direction: column; justify-content: space-between;">
                         <div>
                             <div style="text-align: center; margin-bottom: 4mm;">
-                                <h1 style="font-size: 16px; font-weight: bold;">${settings.schoolName || 'OKUL ADI'}</h1>
+                                <h1 style="font-size: 16px; font-weight: bold;">${tempSettings.schoolName || 'OKUL ADI'}</h1>
                                 <h2 style="font-size: 13.5px;">${activeClass.name} Sınıfı ${semester}. Dönem Sınav Puanları Çizelgesi (Sayfa ${i + 1}/${numPages})</h2>
                                 <p style="font-size: 9px; color: #475569; margin-top: 2px;">Değerlendirme Oranları: Yazılı Yoklama (%70) + Dinleme Sınavı (%15) + Konuşma Sınavı (%15)</p>
                             </div>
@@ -1362,7 +1679,7 @@
                         return;
                     }
 
-                    const baseScoreVal = settings.baseScore;
+                    const baseScoreVal = tempSettings.baseScore;
                     const newStudentObjects = extractedStudents.map((st, idx) => ({
                         id: Date.now() + idx,
                         schoolNumber: st.schoolNumber,
@@ -1409,9 +1726,8 @@
                     }
 
                     setClasses(updatedClasses);
-                    persistData(updatedClasses, settings);
-                    setPdfStatusMsg(`${finalClassName} başarıyla yüklendi!`);
-                    setTimeout(() => setPdfStatusMsg(''), 4000);
+                    setPdfStatusMsg(`${finalClassName} taslağa yüklendi! Kalıcı olması için Kaydet'e basın.`);
+                    setTimeout(() => setPdfStatusMsg(''), 5000);
                 } catch (err) {
                     alert("PDF okunurken hata oluştu: " + err.message);
                 } finally {
@@ -1422,20 +1738,17 @@
 
             const handleSaveClassCriteria = (newCriteriaList) => {
                 if (!activeClass) return;
-                const updatedClasses = classes.map(c => String(c.id) === String(activeClass.id) ? { ...c, speakingCriteria: newCriteriaList } : c);
-                setClasses(updatedClasses);
-                persistData(updatedClasses, settings);
+                setClasses(prev => prev.map(c => String(c.id) === String(activeClass.id) ? { ...c, speakingCriteria: newCriteriaList } : c));
                 setIsCriteriaModalOpen(false);
             };
 
             const handleCopyCriteriaToAllClasses = (newCriteriaList) => {
-                const updatedClasses = classes.map(c => ({ ...c, speakingCriteria: JSON.parse(JSON.stringify(newCriteriaList)) }));
-                setClasses(updatedClasses);
-                persistData(updatedClasses, settings);
+                setClasses(prev => prev.map(c => ({ ...c, speakingCriteria: JSON.parse(JSON.stringify(newCriteriaList)) })));
                 setIsCriteriaModalOpen(false);
             };
 
             const handleOpenSpeakingModal = useCallback((student, semester, examNumber) => {
+                if (isLocked) return;
                 const donemKey = semester === 1 ? 'donem1' : 'donem2';
                 const sinavKey = examNumber === 1 ? 'sinav1' : 'sinav2';
                 const criteria = getClassSpeakingCriteria(activeClass);
@@ -1445,7 +1758,7 @@
                     initialScores[c.id] = currentScores[c.id] !== undefined ? currentScores[c.id] : null;
                 });
                 setEvaluatingSpeaking({ student, semester, examNumber, scores: initialScores, criteria });
-            }, [activeClass, getClassSpeakingCriteria]);
+            }, [activeClass, getClassSpeakingCriteria, isLocked]);
 
             const handleSpeakingScoreChange = (criterionId, value) => {
                 setEvaluatingSpeaking(prev => ({ ...prev, scores: { ...prev.scores, [criterionId]: value } }));
@@ -1456,13 +1769,13 @@
             };
 
             const handleQuickDistributeSpeakingScore = useCallback((studentId, semester, examNumber, targetScore) => {
-                if (!activeClass) return;
+                if (!activeClass || isLocked) return;
                 const donemKey = semester === 1 ? 'donem1' : 'donem2';
                 const sinavKey = examNumber === 1 ? 'sinav1' : 'sinav2';
                 const criteria = getClassSpeakingCriteria(activeClass);
                 const distributedScores = distributeSpeakingScoreToCriteria(targetScore, criteria);
 
-                const updatedClasses = classes.map(cls => {
+                setClasses(prev => prev.map(cls => {
                     if (String(cls.id) !== String(activeClass.id)) return cls;
                     return {
                         ...cls,
@@ -1474,17 +1787,15 @@
                             return { ...s, speakingExams: newSpeakingExams };
                         })
                     };
-                });
-                setClasses(updatedClasses);
-                persistData(updatedClasses, settings);
-            }, [activeClass, classes, getClassSpeakingCriteria, persistData, settings]);
+                }));
+            }, [activeClass, getClassSpeakingCriteria, isLocked]);
 
             const handleSaveSpeakingExam = () => {
                 if (!evaluatingSpeaking || !activeClass) return;
                 const { student, semester, examNumber, scores } = evaluatingSpeaking;
                 const donemKey = semester === 1 ? 'donem1' : 'donem2';
                 const sinavKey = examNumber === 1 ? 'sinav1' : 'sinav2';
-                const updatedClasses = classes.map(cls => {
+                setClasses(prev => prev.map(cls => {
                     if (String(cls.id) !== String(activeClass.id)) return cls;
                     return {
                         ...cls,
@@ -1496,10 +1807,8 @@
                             return { ...s, speakingExams: newSpeakingExams };
                         })
                     };
-                });
-                setClasses(updatedClasses);
+                }));
                 setEvaluatingSpeaking(null);
-                persistData(updatedClasses, settings);
             };
 
             const handleGenerateDynamicSpeakingSummaryReport = (semester) => {
@@ -1535,11 +1844,11 @@
                         </tr>`;
                     }).join('');
 
-                    const footer = (i === numPages - 1) ? `<div style="text-align: right; font-size: 10px; border-top: 1px solid #ccc; padding-top: 5px; margin-top: 4mm;"><p style="font-weight: bold;">${settings.teacherName || 'Öğretmen'} (${settings.branchName || 'Branş'})</p></div>` : '<div></div>';
+                    const footer = (i === numPages - 1) ? `<div style="text-align: right; font-size: 10px; border-top: 1px solid #ccc; padding-top: 5px; margin-top: 4mm;"><p style="font-weight: bold;">${tempSettings.teacherName || 'Öğretmen'} (${tempSettings.branchName || 'Branş'})</p></div>` : '<div></div>';
 
                     htmlContent += `<div style="box-sizing: border-box; width: 297mm; height: 210mm; padding: 12mm 15mm 18mm 15mm; background: white; color: black; font-family: sans-serif; display: flex; flex-direction: column; justify-content: space-between;">
                         <div>
-                            <div style="text-align: center; margin-bottom: 3mm;"><h1 style="font-size: 16px; font-weight: bold;">${settings.schoolName || 'OKUL ADI'}</h1><h2 style="font-size: 13px;">${activeClass.name} Sınıfı ${semester}. Dönem Konuşma Sınavı Kriterli Özet Raporu (Sayfa ${i + 1}/${numPages})</h2></div>
+                            <div style="text-align: center; margin-bottom: 3mm;"><h1 style="font-size: 16px; font-weight: bold;">${tempSettings.schoolName || 'OKUL ADI'}</h1><h2 style="font-size: 13px;">${activeClass.name} Sınıfı ${semester}. Dönem Konuşma Sınavı Kriterli Özet Raporu (Sayfa ${i + 1}/${numPages})</h2></div>
                             <div style="font-size: 8px; margin-bottom: 4mm; padding: 5px; border: 1px solid #cbd5e1; background-color: #f8fafc;"><h4 style="font-weight: bold; color: #1e40af; margin-bottom: 2px;">Değerlendirme Ölçütleri:</h4><ul style="list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px 12px;">${criteriaNotes}</ul></div>
                             <table style="width: 100%; border-collapse: collapse; text-align: center;">
                                 <thead><tr style="background-color: #e2e8f0;"><th rowspan="2" style="border: 1px solid #333; padding: 4px; font-size: 8px; width: 5%;">Okul No</th><th rowspan="2" style="border: 1px solid #333; padding: 4px; text-align: left; font-size: 8px; width: 17%;">Öğrenci Adı Soyadı</th><th colspan="${criteria.length + 1}" style="border: 1px solid #333; padding: 4px; background-color: #bae6fd; font-size: 8.5px;">1. KONUŞMA SINAVI</th><th colspan="${criteria.length + 1}" style="border: 1px solid #333; padding: 4px; background-color: #fed7aa; font-size: 8.5px;">2. KONUŞMA SINAVI</th><th rowspan="2" style="border: 1px solid #333; padding: 4px; background-color: #99f6e4; font-size: 8px;">DÖNEM<br/>ORT.</th></tr>
@@ -1568,11 +1877,11 @@
                     const t2 = criteria.reduce((sum, c) => sum + (Number(s2[c.id]) || 0), 0);
 
                     const scoreRows = (scores) => criteria.map((c, i) => `<tr><td style="border: 1px solid #ccc; padding: 6px; text-align: left;"><b>K.${i + 1}:</b> ${c.label}</td><td style="border: 1px solid #ccc; padding: 6px; text-align: center;">${c.max}</td><td style="border: 1px solid #ccc; padding: 6px; text-align: center; font-weight: bold;">${scores[c.id] ?? '-'}</td></tr>`).join('');
-                    const footerHtml = (index === students.length - 1) ? `<p style="font-weight: bold;">${settings.teacherName || 'Öğretmen'} (${settings.branchName || 'Branş'})</p>` : '';
+                    const footerHtml = (index === students.length - 1) ? `<p style="font-weight: bold;">${tempSettings.teacherName || 'Öğretmen'} (${tempSettings.branchName || 'Branş'})</p>` : '';
 
                     htmlContent += `<div style="padding: 15mm 15mm 22mm 15mm; box-sizing: border-box; width: 210mm; height: 297mm; background: white; color: black; font-family: sans-serif; display: flex; flex-direction: column; justify-content: space-between;">
                         <div>
-                            <div style="text-align: center; margin-bottom: 8mm;"><h1 style="font-size: 16px; font-weight: bold;">${settings.schoolName || 'OKUL ADI'}</h1><h2 style="font-size: 14px;">${activeClass.name} Sınıfı Konuşma Sınavı Bireysel Formu (${semester}. Dönem)</h2></div>
+                            <div style="text-align: center; margin-bottom: 8mm;"><h1 style="font-size: 16px; font-weight: bold;">${tempSettings.schoolName || 'OKUL ADI'}</h1><h2 style="font-size: 14px;">${activeClass.name} Sınıfı Konuşma Sınavı Bireysel Formu (${semester}. Dönem)</h2></div>
                             <p style="font-size: 12px; margin-bottom: 8mm;"><b>Öğrenci:</b> ${student.schoolNumber ? `[${student.schoolNumber}] ` : ''}${student.name}</p>
                             <div style="display: flex; gap: 8mm; justify-content: space-between;">
                                 <div style="flex: 1;"><h3 style="font-size: 12px; font-weight: bold; border-bottom: 1px solid #333; padding-bottom: 2mm; margin-bottom: 4mm;">1. Sınav (Top: ${t1})</h3><table style="width: 100%; border-collapse: collapse; font-size: 9.5px;"><thead><tr style="background-color: #f1f5f9;"><th style="border: 1px solid #ddd; padding: 6px; text-align: left;">Ölçüt</th><th style="border: 1px solid #ddd; padding: 6px; text-align: center;">Maks</th><th style="border: 1px solid #ddd; padding: 6px; text-align: center;">Puan</th></tr></thead><tbody>${scoreRows(s1)}</tbody></table></div>
@@ -1585,30 +1894,25 @@
                 exportHtmlToPdf(htmlContent, `${activeClass.name} - ${semester}. Dönem Konuşma Detay.pdf`, 'portrait');
             };
 
-            const handleSaveAssessments = useCallback(() => {
-                if (!activeClass || !tempClassData) return;
-                const updatedClasses = classes.map(cls => String(cls.id) === String(activeClass.id) ? tempClassData : cls);
-                setClasses(updatedClasses);
-                persistData(updatedClasses, settings);
-            }, [classes, activeClass, tempClassData, persistData, settings]);
-
-            const handleTempScoreChange = useCallback((studentId, donem, type, value) => {
+            const handleAssessmentScoreChange = useCallback((studentId, donem, type, value) => {
+                if (!activeClass || isLocked) return;
                 const newScore = value === '' ? null : Math.max(0, Math.min(100, Number(value)));
-                setTempClassData(prev => !prev ? null : ({
-                    ...prev,
-                    students: prev.students.map(s => s.id !== studentId ? s : {
+                setClasses(prev => prev.map(cls => String(cls.id) !== String(activeClass.id) ? cls : ({
+                    ...cls,
+                    students: cls.students.map(s => s.id !== studentId ? s : {
                         ...s,
                         assessments: { ...s.assessments, [donem]: { ...s.assessments[donem], [type]: newScore } }
                     })
-                }));
-            }, []);
+                })));
+            }, [activeClass, isLocked]);
 
-            const handleTempBookTitleChange = useCallback((donem, kitap, value) => {
-                setTempClassData(prev => !prev ? null : ({
-                    ...prev,
-                    bookTitles: { ...prev.bookTitles, [donem]: { ...prev.bookTitles[donem], [kitap]: value } }
-                }));
-            }, []);
+            const handleBookTitleChange = useCallback((donem, kitap, value) => {
+                if (!activeClass || isLocked) return;
+                setClasses(prev => prev.map(cls => String(cls.id) !== String(activeClass.id) ? cls : ({
+                    ...cls,
+                    bookTitles: { ...cls.bookTitles, [donem]: { ...cls.bookTitles[donem], [kitap]: value } }
+                })));
+            }, [activeClass, isLocked]);
 
             const handleGenerateSimplePdf = () => {
                 if (!activeClass) return;
@@ -1625,8 +1929,8 @@
                         const scores = student.scores[donemKey] || defaultScores;
                         return `<tr><td style="border: 1px solid #eee; padding: 7px;">${student.schoolNumber || globalIndex}</td><td style="border: 1px solid #eee; padding: 7px; width: 70%; text-align: left;">${student.name}</td><td style="border: 1px solid #eee; text-align: center; padding: 7px; font-weight: bold; font-size: 13px;">${calculateGrade(scores)}</td></tr>`;
                     }).join('');
-                    const footerHtml = (i === numPages - 1) ? `<div style="text-align: right; font-size: 12px; margin-top: 10mm;"><p style="font-weight: bold;">${settings.teacherName || 'Öğretmen Adı'}</p><p>${settings.branchName || 'Branş'}</p></div>` : '<div></div>';
-                    htmlContent += `<div style="box-sizing: border-box; width: 210mm; height: 297mm; padding: 18mm 20mm 24mm 20mm; background: white; color: black; font-family: sans-serif; display: flex; flex-direction: column; justify-content: space-between;"><div><div style="text-align: center;"><h1 style="font-size: 20px; font-weight: bold;">${settings.schoolName || 'OKUL ADI'}</h1><h2 style="font-size: 16px;">${activeClass.name} Sınıfı ${activeSemester}. Dönem Sözlü Performans Raporu (Sayfa ${i + 1}/${numPages})</h2></div><table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 15px;"><thead><tr style="border-bottom: 2px solid #333;"><th style="text-align: left; padding: 7px;">Okul No</th><th style="text-align: left; padding: 7px; width: 70%;">Öğrenci Adı</th><th style="text-align: center; padding: 7px;">Sözlü Notu</th></tr></thead><tbody>${studentRows}</tbody></table></div>${footerHtml}</div>`;
+                    const footerHtml = (i === numPages - 1) ? `<div style="text-align: right; font-size: 12px; margin-top: 10mm;"><p style="font-weight: bold;">${tempSettings.teacherName || 'Öğretmen Adı'}</p><p>${tempSettings.branchName || 'Branş'}</p></div>` : '<div></div>';
+                    htmlContent += `<div style="box-sizing: border-box; width: 210mm; height: 297mm; padding: 18mm 20mm 24mm 20mm; background: white; color: black; font-family: sans-serif; display: flex; flex-direction: column; justify-content: space-between;"><div><div style="text-align: center;"><h1 style="font-size: 20px; font-weight: bold;">${tempSettings.schoolName || 'OKUL ADI'}</h1><h2 style="font-size: 16px;">${activeClass.name} Sınıfı ${activeSemester}. Dönem Sözlü Performans Raporu (Sayfa ${i + 1}/${numPages})</h2></div><table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 15px;"><thead><tr style="border-bottom: 2px solid #333;"><th style="text-align: left; padding: 7px;">Okul No</th><th style="text-align: left; padding: 7px; width: 70%;">Öğrenci Adı</th><th style="text-align: center; padding: 7px;">Sözlü Notu</th></tr></thead><tbody>${studentRows}</tbody></table></div>${footerHtml}</div>`;
                 }
                 exportHtmlToPdf(htmlContent, `${activeClass.name} - ${activeSemester}. Dönem Basit Rapor.pdf`, 'portrait');
             };
@@ -1638,15 +1942,15 @@
                 let htmlContent = '';
                 activeClass.students.forEach((student, index) => { 
                     const scores = student.scores[donemKey] || defaultScores;
-                    const inClassPoints = (scores.inClassPlus * settings.inClassPlus) + (scores.inClassMinus * settings.inClassMinus); 
-                    const homeworkPoints = (scores.homeworkPlus * settings.homeworkPlus) + (scores.homeworkMinus * settings.homeworkMinus); 
-                    const dersIciRaporNotu = Math.round(Math.max(0, Math.min(100, settings.baseScore + (inClassPoints * 2)))); 
-                    const performansOdeviRaporNotu = Math.round(Math.max(0, Math.min(100, settings.baseScore + (homeworkPoints * 2)))); 
+                    const inClassPoints = (scores.inClassPlus * tempSettings.inClassPlus) + (scores.inClassMinus * tempSettings.inClassMinus); 
+                    const homeworkPoints = (scores.homeworkPlus * tempSettings.homeworkPlus) + (scores.homeworkMinus * tempSettings.homeworkMinus); 
+                    const dersIciRaporNotu = Math.round(Math.max(0, Math.min(100, tempSettings.baseScore + (inClassPoints * 2)))); 
+                    const performansOdeviRaporNotu = Math.round(Math.max(0, Math.min(100, tempSettings.baseScore + (homeworkPoints * 2)))); 
                     const distributedInClass = distributeScores(dersIciRaporNotu, IN_CLASS_CRITERIA); 
                     const distributedPerformance = distributeScores(performansOdeviRaporNotu, PERFORMANCE_TASK_CRITERIA); 
-                    const footerHtml = (index === activeClass.students.length - 1) ? `<p style="font-weight: bold;">${settings.teacherName || 'Öğretmen'} (${settings.branchName || 'Branş'})</p>` : '';
+                    const footerHtml = (index === activeClass.students.length - 1) ? `<p style="font-weight: bold;">${tempSettings.teacherName || 'Öğretmen'} (${tempSettings.branchName || 'Branş'})</p>` : '';
 
-                    htmlContent += `<div style="padding: 18mm 20mm 24mm 20mm; background: white; color: black; font-family: sans-serif; box-sizing: border-box; width: 210mm; height: 297mm; display: flex; flex-direction: column; justify-content: space-between;"><div><div style="text-align: center; margin-bottom: 8mm;"><h1 style="font-size: 18px; font-weight: bold;">${settings.schoolName || 'OKUL ADI'}</h1><h2 style="font-size: 15px;">Öğrenci Detay Raporu (${activeSemester}. Dönem)</h2></div><p style="font-size: 12px; margin-bottom: 8mm;"><b>Öğrenci:</b> ${student.schoolNumber ? `[${student.schoolNumber}] ` : ''}${student.name}</p><h3 style="font-size: 13px; font-weight: bold; border-bottom: 1px solid #ccc; padding-bottom: 2mm; margin-bottom: 4mm;">Ders İçi Gözlem Formu (Toplam: ${dersIciRaporNotu})</h3><table style="width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 8mm;"><thead><tr style="background-color: #f2f2f2;"><th style="border: 1px solid #ddd; padding: 6px; text-align: left;">Kriter</th><th style="border: 1px solid #ddd; padding: 6px; text-align: center;">Maks.</th><th style="border: 1px solid #ddd; padding: 6px; text-align: center;">Puan</th></tr></thead><tbody>${Object.entries(IN_CLASS_CRITERIA).map(([key, { label, max }]) => `<tr><td style="border: 1px solid #ddd; padding: 6px; text-align: left;">${label}</td><td style="border: 1px solid #ddd; padding: 6px; text-align: center;">${max}</td><td style="border: 1px solid #ddd; padding: 6px; text-align: center;">${distributedInClass[key]}</td></tr>`).join('')}</tbody></table><h3 style="font-size: 13px; font-weight: bold; border-bottom: 1px solid #ccc; padding-bottom: 2mm; margin-bottom: 4mm;">Performans Ödevi Formu (Toplam: ${performansOdeviRaporNotu})</h3><table style="width: 100%; border-collapse: collapse; font-size: 10px;"><thead><tr style="background-color: #f2f2f2;"><th style="border: 1px solid #ddd; padding: 6px; text-align: left;">Kriter</th><th style="border: 1px solid #ddd; padding: 6px; text-align: center;">Maks.</th><th style="border: 1px solid #ddd; padding: 6px; text-align: center;">Puan</th></tr></thead><tbody>${Object.entries(PERFORMANCE_TASK_CRITERIA).map(([key, { label, max }]) => `<tr><td style="border: 1px solid #ddd; padding: 6px; text-align: left;">${label}</td><td style="border: 1px solid #ddd; padding: 6px; text-align: center;">${max}</td><td style="border: 1px solid #ddd; padding: 6px; text-align: center;">${distributedPerformance[key]}</td></tr>`).join('')}</tbody></table></div><div style="text-align: right; font-size: 10px; border-top: 1px solid #eee; padding-top: 5px;">${footerHtml}</div></div>`; 
+                    htmlContent += `<div style="padding: 18mm 20mm 24mm 20mm; background: white; color: black; font-family: sans-serif; box-sizing: border-box; width: 210mm; height: 297mm; display: flex; flex-direction: column; justify-content: space-between;"><div><div style="text-align: center; margin-bottom: 8mm;"><h1 style="font-size: 18px; font-weight: bold;">${tempSettings.schoolName || 'OKUL ADI'}</h1><h2 style="font-size: 15px;">Öğrenci Detay Raporu (${activeSemester}. Dönem)</h2></div><p style="font-size: 12px; margin-bottom: 8mm;"><b>Öğrenci:</b> ${student.schoolNumber ? `[${student.schoolNumber}] ` : ''}${student.name}</p><h3 style="font-size: 13px; font-weight: bold; border-bottom: 1px solid #ccc; padding-bottom: 2mm; margin-bottom: 4mm;">Ders İçi Gözlem Formu (Toplam: ${dersIciRaporNotu})</h3><table style="width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 8mm;"><thead><tr style="background-color: #f2f2f2;"><th style="border: 1px solid #ddd; padding: 6px; text-align: left;">Kriter</th><th style="border: 1px solid #ddd; padding: 6px; text-align: center;">Maks.</th><th style="border: 1px solid #ddd; padding: 6px; text-align: center;">Puan</th></tr></thead><tbody>${Object.entries(IN_CLASS_CRITERIA).map(([key, { label, max }]) => `<tr><td style="border: 1px solid #ddd; padding: 6px; text-align: left;">${label}</td><td style="border: 1px solid #ddd; padding: 6px; text-align: center;">${max}</td><td style="border: 1px solid #ddd; padding: 6px; text-align: center;">${distributedInClass[key]}</td></tr>`).join('')}</tbody></table><h3 style="font-size: 13px; font-weight: bold; border-bottom: 1px solid #ccc; padding-bottom: 2mm; margin-bottom: 4mm;">Performans Ödevi Formu (Toplam: ${performansOdeviRaporNotu})</h3><table style="width: 100%; border-collapse: collapse; font-size: 10px;"><thead><tr style="background-color: #f2f2f2;"><th style="border: 1px solid #ddd; padding: 6px; text-align: left;">Kriter</th><th style="border: 1px solid #ddd; padding: 6px; text-align: center;">Maks.</th><th style="border: 1px solid #ddd; padding: 6px; text-align: center;">Puan</th></tr></thead><tbody>${Object.entries(PERFORMANCE_TASK_CRITERIA).map(([key, { label, max }]) => `<tr><td style="border: 1px solid #ddd; padding: 6px; text-align: left;">${label}</td><td style="border: 1px solid #ddd; padding: 6px; text-align: center;">${max}</td><td style="border: 1px solid #ddd; padding: 6px; text-align: center;">${distributedPerformance[key]}</td></tr>`).join('')}</tbody></table></div><div style="text-align: right; font-size: 10px; border-top: 1px solid #eee; padding-top: 5px;">${footerHtml}</div></div>`; 
                 });
                 exportHtmlToPdf(htmlContent, `${activeClass.name} - Detay Rapor.pdf`, 'portrait');
             };
@@ -1666,17 +1970,17 @@
                         const scores = student.scores[donemKey] || defaultScores;
                         return `<tr><td style="border: 1px solid #eee; padding: 7px;">${student.schoolNumber || globalIndex}</td><td style="border: 1px solid #eee; padding: 7px; text-align: left;">${student.name}</td><td style="border: 1px solid #eee; text-align: center;">${scores.inClassPlus}</td><td style="border: 1px solid #eee; text-align: center;">${scores.inClassMinus}</td><td style="border: 1px solid #eee; text-align: center;">${scores.homeworkPlus}</td><td style="border: 1px solid #eee; text-align: center;">${scores.homeworkMinus}</td></tr>`;
                     }).join('');
-                    const footerHtml = (i === numPages - 1) ? `<div style="text-align: right; font-size: 12px; margin-top: 10mm;"><p style="font-weight: bold;">${settings.teacherName || 'Öğretmen'}</p><p>${settings.branchName || 'Branş'}</p></div>` : '<div></div>';
-                    htmlContent += `<div style="box-sizing: border-box; width: 210mm; height: 297mm; padding: 18mm 20mm 24mm 20mm; background: white; color: black; font-family: sans-serif; display: flex; flex-direction: column; justify-content: space-between;"><div><div style="text-align: center;"><h1 style="font-size: 20px; font-weight: bold;">${settings.schoolName || 'OKUL ADI'}</h1><h2 style="font-size: 16px;">${activeClass.name} Sınıfı ${activeSemester}. Dönem Artı/Eksi Raporu (Sayfa ${i+1}/${numPages})</h2></div><table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 15px;"><thead><tr><th style="text-align: left; padding: 7px; border-bottom: 2px solid #333;">Okul No</th><th style="text-align: left; padding: 7px; border-bottom: 2px solid #333;">Öğrenci Adı</th><th style="text-align: center; border-bottom: 2px solid #333;">Sınıf İçi +</th><th style="text-align: center; border-bottom: 2px solid #333;">Sınıf İçi -</th><th style="text-align: center; border-bottom: 2px solid #333;">Ödev +</th><th style="text-align: center; border-bottom: 2px solid #333;">Ödev -</th></tr></thead><tbody>${studentRows}</tbody></table></div>${footerHtml}</div>`;
+                    const footerHtml = (i === numPages - 1) ? `<div style="text-align: right; font-size: 12px; margin-top: 10mm;"><p style="font-weight: bold;">${tempSettings.teacherName || 'Öğretmen'}</p><p>${tempSettings.branchName || 'Branş'}</p></div>` : '<div></div>';
+                    htmlContent += `<div style="box-sizing: border-box; width: 210mm; height: 297mm; padding: 18mm 20mm 24mm 20mm; background: white; color: black; font-family: sans-serif; display: flex; flex-direction: column; justify-content: space-between;"><div><div style="text-align: center;"><h1 style="font-size: 20px; font-weight: bold;">${tempSettings.schoolName || 'OKUL ADI'}</h1><h2 style="font-size: 16px;">${activeClass.name} Sınıfı ${activeSemester}. Dönem Artı/Eksi Raporu (Sayfa ${i+1}/${numPages})</h2></div><table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 15px;"><thead><tr><th style="text-align: left; padding: 7px; border-bottom: 2px solid #333;">Okul No</th><th style="text-align: left; padding: 7px; border-bottom: 2px solid #333;">Öğrenci Adı</th><th style="text-align: center; border-bottom: 2px solid #333;">Sınıf İçi +</th><th style="text-align: center; border-bottom: 2px solid #333;">Sınıf İçi -</th><th style="text-align: center; border-bottom: 2px solid #333;">Ödev +</th><th style="text-align: center; border-bottom: 2px solid #333;">Ödev -</th></tr></thead><tbody>${studentRows}</tbody></table></div>${footerHtml}</div>`;
                 }
                 exportHtmlToPdf(htmlContent, `${activeClass.name} - Artı Eksi.pdf`, 'portrait');
             };
 
             const handleGenerateSemesterReport = (semester) => {
-                if (!tempClassData) return;
+                if (!activeClass) return;
                 setIsGeneratingPdf(true);
                 const donemKey = semester === 1 ? 'donem1' : 'donem2';
-                const students = tempClassData.students;
+                const students = activeClass.students;
                 const p1Items = activePerfConfig.perf1Items || DEFAULT_PERF_CONFIG.perf1Items;
                 const p2Items = activePerfConfig.perf2Items || DEFAULT_PERF_CONFIG.perf2Items;
                 const studentsPerPage = 18;
@@ -1706,18 +2010,18 @@
                             <td style="border: 1px solid #333; padding: 5px; background-color: #ffedd5;"><b>${perf2 ?? '-'}</b></td>
                         </tr>`;
                     }).join('');
-                    const footer = (i === numPages - 1) ? `<div style="text-align: right; font-size: 10px; border-top: 1px solid #eee; padding-top: 5px; margin-top: 5mm;"><p style="font-weight: bold;">${settings.teacherName || 'Öğretmen'} (${settings.branchName || 'Branş'})</p></div>` : '<div></div>';
-                    htmlContent += `<div style="box-sizing: border-box; width: 210mm; height: 297mm; padding: 15mm 15mm 22mm 15mm; background: white; color: black; font-family: sans-serif; display: flex; flex-direction: column; justify-content: space-between;"><div><div style="text-align: center;"><h1 style="font-size: 16px; font-weight: bold;">${settings.schoolName || 'OKUL ADI'}</h1><h2 style="font-size: 14px;">${tempClassData.name} Sınıfı ${semester}. Dönem Performans Notları (Sayfa ${i + 1}/${numPages})</h2><p style="font-size: 8.5px; color: #555; margin-top: 3px;">${summaryDesc}</p></div><table style="width: 100%; border-collapse: collapse; font-size: 8.5px; margin-top: 10px;"><thead><tr style="background-color: #f2f2f2;"><th style="border: 1px solid #333; padding: 5px;">Okul No</th><th style="border: 1px solid #333; padding: 5px; text-align: left; width: 26%;">Öğrenci</th>${p1Headers}<th style="border: 1px solid #333; padding: 5px; background-color: #bae6fd;">${activePerfConfig.perf1Title}</th>${p2Headers}<th style="border: 1px solid #333; padding: 5px; background-color: #fed7aa;">${activePerfConfig.perf2Title}</th></tr></thead><tbody>${rows}</tbody></table></div>${footer}</div>`;
+                    const footer = (i === numPages - 1) ? `<div style="text-align: right; font-size: 10px; border-top: 1px solid #eee; padding-top: 5px; margin-top: 5mm;"><p style="font-weight: bold;">${tempSettings.teacherName || 'Öğretmen'} (${tempSettings.branchName || 'Branş'})</p></div>` : '<div></div>';
+                    htmlContent += `<div style="box-sizing: border-box; width: 210mm; height: 297mm; padding: 15mm 15mm 22mm 15mm; background: white; color: black; font-family: sans-serif; display: flex; flex-direction: column; justify-content: space-between;"><div><div style="text-align: center;"><h1 style="font-size: 16px; font-weight: bold;">${tempSettings.schoolName || 'OKUL ADI'}</h1><h2 style="font-size: 14px;">${activeClass.name} Sınıfı ${semester}. Dönem Performans Notları (Sayfa ${i + 1}/${numPages})</h2><p style="font-size: 8.5px; color: #555; margin-top: 3px;">${summaryDesc}</p></div><table style="width: 100%; border-collapse: collapse; font-size: 8.5px; margin-top: 10px;"><thead><tr style="background-color: #f2f2f2;"><th style="border: 1px solid #333; padding: 5px;">Okul No</th><th style="border: 1px solid #333; padding: 5px; text-align: left; width: 26%;">Öğrenci</th>${p1Headers}<th style="border: 1px solid #333; padding: 5px; background-color: #bae6fd;">${activePerfConfig.perf1Title}</th>${p2Headers}<th style="border: 1px solid #333; padding: 5px; background-color: #fed7aa;">${activePerfConfig.perf2Title}</th></tr></thead><tbody>${rows}</tbody></table></div>${footer}</div>`;
                 }
-                exportHtmlToPdf(htmlContent, `${tempClassData.name} - ${semester}. Dönem Performans Raporu.pdf`, 'portrait');
+                exportHtmlToPdf(htmlContent, `${activeClass.name} - ${semester}. Dönem Performans Raporu.pdf`, 'portrait');
             };
 
             const handleGenerateBookReport = (semester) => {
-                if (!tempClassData) return;
+                if (!activeClass) return;
                 setIsGeneratingPdf(true);
                 const donemKey = semester === 1 ? 'donem1' : 'donem2';
-                const bookTitles = tempClassData.bookTitles?.[donemKey] || { kitap1: '', kitap2: '' };
-                const students = tempClassData.students;
+                const bookTitles = activeClass.bookTitles?.[donemKey] || { kitap1: '', kitap2: '' };
+                const students = activeClass.students;
                 const p2Items = activePerfConfig.perf2Items || DEFAULT_PERF_CONFIG.perf2Items;
                 const studentsPerPage = 22; 
                 const numPages = Math.ceil(students.length / studentsPerPage);
@@ -1731,14 +2035,14 @@
                         return `<tr style="text-align: center;"><td style="border: 1px solid #eee; padding: 7px;">${s.schoolNumber || globalIdx}</td><td style="border: 1px solid #eee; padding: 7px; text-align: left;">${s.name}</td>${cells}</tr>`;
                     }).join('');
                     const headers = p2Items.map(it => `<th style="padding: 7px; text-align: center; border-bottom: 2px solid #333;">${it.label}</th>`).join('');
-                    const footer = (i === numPages - 1) ? `<div style="text-align: right; font-size: 10px; border-top: 1px solid #eee; padding-top: 5px; margin-top: 5mm;"><p style="font-weight: bold;">${settings.teacherName || 'Öğretmen'} (${settings.branchName || 'Branş'})</p></div>` : '<div></div>';
-                    htmlContent += `<div style="box-sizing: border-box; width: 210mm; height: 297mm; padding: 18mm 20mm 25mm 20mm; background: white; color: black; font-family: sans-serif; display: flex; flex-direction: column; justify-content: space-between;"><div><div style="text-align: center; margin-bottom: 8mm;"><h1 style="font-size: 16px; font-weight: bold;">${settings.schoolName || 'OKUL ADI'}</h1><h2 style="font-size: 14px;">${tempClassData.name} Sınıfı ${semester}. Dönem ${activePerfConfig.perf2Title} Raporu (Sayfa ${i + 1}/${numPages})</h2><p style="font-size: 10px; margin-top: 4px;"><b>1. Kitap:</b> ${bookTitles.kitap1 || 'Belirtilmemiş'} | <b>2. Kitap:</b> ${bookTitles.kitap2 || 'Belirtilmemiş'}</p></div><table style="width: 100%; border-collapse: collapse; font-size: 11px;"><thead><tr><th style="padding: 7px; text-align: left; border-bottom: 2px solid #333;">Okul No</th><th style="padding: 7px; text-align: left; border-bottom: 2px solid #333; width: 55%;">Öğrenci Adı</th>${headers}</tr></thead><tbody>${rows}</tbody></table></div>${footer}</div>`;
+                    const footer = (i === numPages - 1) ? `<div style="text-align: right; font-size: 10px; border-top: 1px solid #eee; padding-top: 5px; margin-top: 5mm;"><p style="font-weight: bold;">${tempSettings.teacherName || 'Öğretmen'} (${tempSettings.branchName || 'Branş'})</p></div>` : '<div></div>';
+                    htmlContent += `<div style="box-sizing: border-box; width: 210mm; height: 297mm; padding: 18mm 20mm 25mm 20mm; background: white; color: black; font-family: sans-serif; display: flex; flex-direction: column; justify-content: space-between;"><div><div style="text-align: center; margin-bottom: 8mm;"><h1 style="font-size: 16px; font-weight: bold;">${tempSettings.schoolName || 'OKUL ADI'}</h1><h2 style="font-size: 14px;">${activeClass.name} Sınıfı ${semester}. Dönem ${activePerfConfig.perf2Title} Raporu (Sayfa ${i + 1}/${numPages})</h2><p style="font-size: 10px; margin-top: 4px;"><b>1. Kitap:</b> ${bookTitles.kitap1 || 'Belirtilmemiş'} | <b>2. Kitap:</b> ${bookTitles.kitap2 || 'Belirtilmemiş'}</p></div><table style="width: 100%; border-collapse: collapse; font-size: 11px;"><thead><tr><th style="padding: 7px; text-align: left; border-bottom: 2px solid #333;">Okul No</th><th style="padding: 7px; text-align: left; border-bottom: 2px solid #333; width: 55%;">Öğrenci Adı</th>${headers}</tr></thead><tbody>${rows}</tbody></table></div>${footer}</div>`;
                 }
-                exportHtmlToPdf(htmlContent, `${tempClassData.name} - ${semester}. Dönem Kitap Raporu.pdf`, 'portrait');
+                exportHtmlToPdf(htmlContent, `${activeClass.name} - ${semester}. Dönem Kitap Raporu.pdf`, 'portrait');
             };
 
             const handleAddClass = () => {
-                if (newClassName.trim() === '') return;
+                if (newClassName.trim() === '' || isLocked) return;
                 const clsName = newClassName.trim().toUpperCase();
                 const isNinth = clsName.startsWith('9');
                 const newClass = {
@@ -1748,16 +2052,14 @@
                     bookTitles: JSON.parse(JSON.stringify(newBookTitleStructure)),
                     speakingCriteria: isNinth ? NINTH_GRADE_SPEAKING_PRESET : DEFAULT_SPEAKING_PRESET
                 };
-                const updated = [...classes, newClass];
-                setClasses(updated);
-                persistData(updated, settings);
+                setClasses(prev => [...prev, newClass]);
                 setActiveClassId(newClass.id);
                 setNewClassName('');
             };
 
             const handleAddStudent = () => {
-                if (newStudentName.trim() === '' || !activeClass) return;
-                const baseScoreVal = settings.baseScore;
+                if (newStudentName.trim() === '' || !activeClass || isLocked) return;
+                const baseScoreVal = tempSettings.baseScore;
                 const newStudent = {
                     id: Date.now(),
                     schoolNumber: newStudentNumber.trim(),
@@ -1771,17 +2073,15 @@
                     speakingExams: JSON.parse(JSON.stringify(newSpeakingExamStructure)),
                     writtenExams: JSON.parse(JSON.stringify(newWrittenListeningStructure))
                 };
-                const updated = classes.map(c => String(c.id) === String(activeClass.id) ? { ...c, students: sortStudentsList([...c.students, newStudent]) } : c);
-                setClasses(updated);
-                persistData(updated, settings);
+                setClasses(prev => prev.map(c => String(c.id) === String(activeClass.id) ? { ...c, students: sortStudentsList([...c.students, newStudent]) } : c));
                 setNewStudentNumber('');
                 setNewStudentName('');
             };
 
             const handleTextListSave = () => {
-                if (!activeClass) return;
+                if (!activeClass || isLocked) return;
                 const lines = listText.split('\n').filter(line => line.trim() !== '');
-                const baseScoreVal = settings.baseScore;
+                const baseScoreVal = tempSettings.baseScore;
                 const newStudents = lines.map((line, index) => {
                     let cleanLine = line.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
                     let schoolNo = '';
@@ -1811,16 +2111,13 @@
                         writtenExams: JSON.parse(JSON.stringify(newWrittenListeningStructure))
                     };
                 });
-                const updated = classes.map(c => String(c.id) === String(activeClass.id) ? { ...c, students: sortStudentsList([...c.students, ...newStudents]) } : c);
-                setClasses(updated);
-                persistData(updated, settings);
+                setClasses(prev => prev.map(c => String(c.id) === String(activeClass.id) ? { ...c, students: sortStudentsList([...c.students, ...newStudents]) } : c));
                 setListText('');
             };
 
             const confirmDeleteClass = (classId) => {
                 const updatedClasses = classes.filter(c => String(c.id) !== String(classId));
                 setClasses(updatedClasses);
-                persistData(updatedClasses, settings);
                 if (String(activeClassId) === String(classId)) {
                     setActiveClassId(updatedClasses[0]?.id || null);
                 }
@@ -1829,24 +2126,14 @@
 
             const handleDeleteStudent = (studentId) => {
                 if (!activeClass) return;
-                const updatedClasses = classes.map(c => String(c.id) === String(activeClass.id) ? { ...c, students: c.students.filter(s => s.id !== studentId) } : c);
-                setClasses(updatedClasses);
-                persistData(updatedClasses, settings);
+                setClasses(prev => prev.map(c => String(c.id) === String(activeClass.id) ? { ...c, students: c.students.filter(s => s.id !== studentId) } : c));
                 setStudentToDelete(null);
             };
             
-            const calculateGrade = useCallback((scores) => { 
-                if (!scores) return settings.baseScore; 
-                const score = settings.baseScore +
-                    ((Number(scores.inClassPlus) || 0) * settings.inClassPlus) +
-                    ((Number(scores.inClassMinus) || 0) * settings.inClassMinus) +
-                    ((Number(scores.homeworkPlus) || 0) * settings.homeworkPlus) +
-                    ((Number(scores.homeworkMinus) || 0) * settings.homeworkMinus); 
-                return Math.max(0, Math.min(100, score)); 
-            }, [settings]);
+            const calculateGrade = useCallback((scores) => calcGradeWithSettings(scores, tempSettings), [tempSettings]);
             
             const handleManualScoreChange = useCallback((studentId, scoreType, value) => {
-                if (!activeClass) return;
+                if (!activeClass || isLocked) return;
                 const scoreToSet = value === '' ? 0 : Math.max(0, Number(value));
                 const donemKey = activeSemester === 1 ? 'donem1' : 'donem2';
                 setClasses(prevClasses => prevClasses.map(c => {
@@ -1866,10 +2153,10 @@
                         })
                     };
                 }));
-            }, [activeClass, activeSemester, calculateGrade, activePerfConfig]);
+            }, [activeClass, activeSemester, calculateGrade, activePerfConfig, isLocked]);
 
             const updateStudentScore = useCallback((studentId, scoreType, delta = 1) => {
-                if (!activeClass) return;
+                if (!activeClass || isLocked) return;
                 setUndoMessage('');
                 if (delta > 0) {
                     setLastAction({ studentId, scoreType, classId: activeClass.id, semester: activeSemester });
@@ -1893,21 +2180,19 @@
                         })
                     };
                 }));
-            }, [activeClass, activeSemester, calculateGrade, activePerfConfig]);
+            }, [activeClass, activeSemester, calculateGrade, activePerfConfig, isLocked]);
 
             const handleSaveNote = (studentId, newNote) => {
                 if (!activeClass) return;
-                const updated = classes.map(c => String(c.id) !== String(activeClass.id) ? c : {
+                setClasses(prev => prev.map(c => String(c.id) !== String(activeClass.id) ? c : {
                     ...c,
                     students: c.students.map(s => s.id === studentId ? { ...s, notes: newNote } : s)
-                });
-                setClasses(updated);
-                persistData(updated, settings);
+                }));
                 setEditingNoteStudent(null);
             };
             
             const handleUndoLastAction = () => { 
-                if (!lastAction) return; 
+                if (!lastAction || isLocked) return; 
                 const { studentId, scoreType, classId, semester } = lastAction; 
                 const donemKey = semester === 1 ? 'donem1' : 'donem2'; 
                 let studentName = ''; 
@@ -1966,21 +2251,51 @@
 
             return (
                 <Fragment>
-                    <div className="w-full bg-slate-800/60 backdrop-blur-sm border border-slate-700 rounded-2xl shadow-2xl p-4 sm:p-6 text-white pb-24">
-                        <div className="mb-6 flex flex-col sm:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-700 pb-4">
+                    <div className="w-full bg-slate-800/60 backdrop-blur-sm border border-slate-700 rounded-2xl shadow-2xl p-4 sm:p-6 text-white pb-28">
+                        <div className="mb-5 flex flex-col sm:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-700 pb-4">
                             <div>
-                                <h1 className="cool-title text-3xl font-bold">Performans Paneli</h1>
-                                {settings.teacherName && (<div className="teacher-info mt-1 text-slate-400 text-xs sm:text-sm"><span>{settings.teacherName}</span><span className="mx-2">|</span><span>{settings.branchName}</span><span className="mx-2">|</span><span>{settings.schoolName}</span></div>)}
+                                <div className="flex items-center gap-2.5 flex-wrap">
+                                    <h1 className="cool-title text-3xl font-bold">Performans Paneli</h1>
+                                    {saveToastMsg && (
+                                        <span className="text-xs bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 px-2.5 py-1 rounded-full font-semibold fade-in">
+                                            {saveToastMsg}
+                                        </span>
+                                    )}
+                                </div>
+                                {tempSettings.teacherName && (<div className="teacher-info mt-1 text-slate-400 text-xs sm:text-sm"><span>{tempSettings.teacherName}</span><span className="mx-2">|</span><span>{tempSettings.branchName}</span><span className="mx-2">|</span><span>{tempSettings.schoolName}</span></div>)}
                             </div>
-                            <div className="flex flex-wrap gap-2">
-                                <button onClick={() => setActiveView('classes')} className={`py-2 px-3.5 rounded-lg font-semibold text-sm ${activeView === 'classes' ? 'bg-blue-600 text-white' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}`}>Sınıflar & PDF Giriş</button>
-                                <button onClick={() => setActiveView('exams-701515')} className={`py-2 px-3.5 rounded-lg font-semibold text-sm ${activeView === 'exams-701515' ? 'bg-blue-600 text-white' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}`}>Sınavlar (70-15-15)</button>
-                                <button onClick={() => setActiveView('assessments')} className={`py-2 px-3.5 rounded-lg font-semibold text-sm ${activeView === 'assessments' ? 'bg-blue-600 text-white' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}`}>Performans Notları</button>
-                                <button onClick={() => setActiveView('speaking-exam')} className={`py-2 px-3.5 rounded-lg font-semibold text-sm ${activeView === 'speaking-exam' ? 'bg-blue-600 text-white' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}`}>Konuşma Sınavı</button>
-                                <button onClick={() => setActiveView('settings')} className={`py-2 px-3.5 rounded-lg font-semibold text-sm ${activeView === 'settings' ? 'bg-blue-600 text-white' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}`}>Ayarlar</button>
-                                <button onClick={() => auth.signOut()} className="py-2 px-3.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white font-semibold text-sm">Çıkış</button>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button onClick={() => handleChangeView('classes')} className={`py-2 px-3.5 rounded-lg font-semibold text-sm ${activeView === 'classes' ? 'bg-blue-600 text-white' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}`}>Sınıflar & PDF Giriş</button>
+                                <button onClick={() => handleChangeView('exams-701515')} className={`py-2 px-3.5 rounded-lg font-semibold text-sm ${activeView === 'exams-701515' ? 'bg-blue-600 text-white' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}`}>Sınavlar (70-15-15)</button>
+                                <button onClick={() => handleChangeView('assessments')} className={`py-2 px-3.5 rounded-lg font-semibold text-sm ${activeView === 'assessments' ? 'bg-blue-600 text-white' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}`}>Performans Notları</button>
+                                <button onClick={() => handleChangeView('speaking-exam')} className={`py-2 px-3.5 rounded-lg font-semibold text-sm ${activeView === 'speaking-exam' ? 'bg-blue-600 text-white' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}`}>Konuşma Sınavı</button>
+                                <button onClick={() => handleChangeView('settings')} className={`py-2 px-3.5 rounded-lg font-semibold text-sm ${activeView === 'settings' ? 'bg-blue-600 text-white' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}`}>Ayarlar</button>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsLocked(!isLocked)}
+                                    title={isLocked ? 'Düzenleme kilidini aç' : 'Yanlışlıkla not değişimini önlemek için salt okunur kilitle'}
+                                    className={`py-2 px-3 rounded-lg font-semibold text-sm border ${isLocked ? 'bg-amber-600 border-amber-400 text-white shadow' : 'bg-slate-700/80 border-slate-600 text-slate-300 hover:bg-slate-600'}`}
+                                >
+                                    {isLocked ? '🔒 Kilitli' : '🔓 Kilitle'}
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={!hasUnsavedChanges}
+                                    onClick={() => setIsSaveModalOpen(true)}
+                                    className={`py-2 px-4 rounded-lg font-bold text-sm transition-all ${hasUnsavedChanges ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg ring-2 ring-emerald-400/60' : 'bg-slate-700/50 text-slate-500 cursor-not-allowed'}`}
+                                >
+                                    {hasUnsavedChanges ? `💾 Kaydet (${pendingChanges.length})` : '✓ Kayıtlı'}
+                                </button>
+                                <button onClick={handleSignOutClick} className="py-2 px-3.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white font-semibold text-sm">Çıkış</button>
                             </div>
                         </div>
+
+                        {isLocked && (
+                            <div className="mb-5 bg-amber-500/15 border border-amber-500/50 rounded-xl px-4 py-2.5 flex flex-wrap justify-between items-center gap-2 text-xs sm:text-sm text-amber-200 fade-in">
+                                <span>🔒 <b>Salt Okunur (Kilitli) Mod Aktif:</b> Yanlışlıkla not değişimini önlemek için tüm not girişleri ve düzenleme tuşları kilitlendi. PDF raporlarını güvenle alabilirsiniz.</span>
+                                <button onClick={() => setIsLocked(false)} className="bg-amber-600 hover:bg-amber-500 text-white font-bold px-3 py-1 rounded text-xs">Kilidi Aç</button>
+                            </div>
+                        )}
 
                         {activeView === 'exams-701515' && (
                             <div className="fade-in">
@@ -1996,8 +2311,8 @@
                                     <div>
                                         <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 mb-4">
                                             <div className="flex border-b border-slate-700">
-                                                <button onClick={() => setActiveSemester(1)} className={`py-2 px-4 font-semibold rounded-t-lg text-sm ${activeSemester === 1 ? 'bg-slate-800 border-b-2 border-blue-500 text-white' : 'text-slate-400'}`}>1. Dönem</button>
-                                                <button onClick={() => setActiveSemester(2)} className={`py-2 px-4 font-semibold rounded-t-lg text-sm ${activeSemester === 2 ? 'bg-slate-800 border-b-2 border-blue-500 text-white' : 'text-slate-400'}`}>2. Dönem</button>
+                                                <button onClick={() => handleChangeSemester(1)} className={`py-2 px-4 font-semibold rounded-t-lg text-sm ${activeSemester === 1 ? 'bg-slate-800 border-b-2 border-blue-500 text-white' : 'text-slate-400'}`}>1. Dönem</button>
+                                                <button onClick={() => handleChangeSemester(2)} className={`py-2 px-4 font-semibold rounded-t-lg text-sm ${activeSemester === 2 ? 'bg-slate-800 border-b-2 border-blue-500 text-white' : 'text-slate-400'}`}>2. Dönem</button>
                                             </div>
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <input type="text" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Öğrenci ara..." className={`sm:w-64 p-2 bg-slate-900 border border-slate-600 rounded-lg text-sm text-white ${focusClasses}`} />
@@ -2016,7 +2331,7 @@
                                                 📌 <b>Hesaplama:</b> Yazılı Yoklama <b>(%70)</b> + Dinleme Sınavı <b>(%15)</b> + Konuşma Sınavı <b>(%15)</b> = <b>e-Okul Sınav Puanı</b>.
                                             </span>
                                             <span className="text-amber-300">
-                                                ✨ Konuşma Sınavı sekmesindeki notlar buraya otomatik yansır; buradan değiştirdiğiniz konuşma notları da kriterlere otomatik dağıtılır.
+                                                🛡️ Değişiklikler siz <b>Kaydet</b> tuşuna basıp onaylayana kadar veritabanına yazılmaz.
                                             </span>
                                         </div>
 
@@ -2031,6 +2346,7 @@
                                                     onExamPartChange={handleExamPartChange}
                                                     onSpeakingScoreChange={handleQuickDistributeSpeakingScore}
                                                     onOpenSpeakingModal={handleOpenSpeakingModal}
+                                                    isLocked={isLocked}
                                                 />
                                             ))}
                                         </div>
@@ -2041,44 +2357,41 @@
 
                         {activeView === 'settings' && (
                             <div className="fade-in space-y-6">
-                                <div>
-                                    <h2 className="text-xl font-bold text-slate-100 mb-4">Genel Ayarlar</h2>
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 bg-slate-900/50 p-6 rounded-xl border border-slate-700">
-                                        <div className="space-y-3">
-                                            <h3 className="font-bold text-blue-400 border-b border-slate-700 pb-2">Öğretmen Bilgileri</h3>
-                                            <div><label className="block text-xs text-slate-400">Ad Soyad</label><input type="text" value={tempSettings.teacherName} onChange={e => setTempSettings({ ...tempSettings, teacherName: e.target.value })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
-                                            <div><label className="block text-xs text-slate-400">Okul Adı</label><input type="text" value={tempSettings.schoolName} onChange={e => setTempSettings({ ...tempSettings, schoolName: e.target.value })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
-                                            <div><label className="block text-xs text-slate-400">Branş</label><input type="text" value={tempSettings.branchName} onChange={e => setTempSettings({ ...tempSettings, branchName: e.target.value })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
-                                        </div>
-                                        <div className="space-y-3">
-                                            <h3 className="font-bold text-blue-400 border-b border-slate-700 pb-2">Puan Değerleri</h3>
-                                            <div><label className="block text-xs text-slate-400">Sınıf İçi Artı (+)</label><input type="number" value={tempSettings.inClassPlus} onChange={e => setTempSettings({ ...tempSettings, inClassPlus: Number(e.target.value) })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
-                                            <div><label className="block text-xs text-slate-400">Sınıf İçi Eksi (-)</label><input type="number" value={tempSettings.inClassMinus} onChange={e => setTempSettings({ ...tempSettings, inClassMinus: Number(e.target.value) })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
-                                            <div><label className="block text-xs text-slate-400">Ödev Artısı (+)</label><input type="number" value={tempSettings.homeworkPlus} onChange={e => setTempSettings({ ...tempSettings, homeworkPlus: Number(e.target.value) })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
-                                            <div><label className="block text-xs text-slate-400">Ödev Eksisi (-)</label><input type="number" value={tempSettings.homeworkMinus} onChange={e => setTempSettings({ ...tempSettings, homeworkMinus: Number(e.target.value) })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
-                                        </div>
-                                        <div className="space-y-3">
-                                            <h3 className="font-bold text-blue-400 border-b border-slate-700 pb-2">Başlangıç Notu</h3>
-                                            <div><label className="block text-xs text-slate-400">Sözlü Başlangıç Puanı</label><input type="number" value={tempSettings.baseScore} onChange={e => setTempSettings({ ...tempSettings, baseScore: Number(e.target.value) })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
+                                <fieldset disabled={isLocked} className="space-y-6">
+                                    <div>
+                                        <h2 className="text-xl font-bold text-slate-100 mb-4">Genel Ayarlar</h2>
+                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 bg-slate-900/50 p-6 rounded-xl border border-slate-700">
+                                            <div className="space-y-3">
+                                                <h3 className="font-bold text-blue-400 border-b border-slate-700 pb-2">Öğretmen Bilgileri</h3>
+                                                <div><label className="block text-xs text-slate-400">Ad Soyad</label><input type="text" value={tempSettings.teacherName} onChange={e => setTempSettings({ ...tempSettings, teacherName: e.target.value })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
+                                                <div><label className="block text-xs text-slate-400">Okul Adı</label><input type="text" value={tempSettings.schoolName} onChange={e => setTempSettings({ ...tempSettings, schoolName: e.target.value })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
+                                                <div><label className="block text-xs text-slate-400">Branş</label><input type="text" value={tempSettings.branchName} onChange={e => setTempSettings({ ...tempSettings, branchName: e.target.value })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
+                                            </div>
+                                            <div className="space-y-3">
+                                                <h3 className="font-bold text-blue-400 border-b border-slate-700 pb-2">Puan Değerleri</h3>
+                                                <div><label className="block text-xs text-slate-400">Sınıf İçi Artı (+)</label><input type="number" value={tempSettings.inClassPlus} onChange={e => setTempSettings({ ...tempSettings, inClassPlus: Number(e.target.value) })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
+                                                <div><label className="block text-xs text-slate-400">Sınıf İçi Eksi (-)</label><input type="number" value={tempSettings.inClassMinus} onChange={e => setTempSettings({ ...tempSettings, inClassMinus: Number(e.target.value) })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
+                                                <div><label className="block text-xs text-slate-400">Ödev Artısı (+)</label><input type="number" value={tempSettings.homeworkPlus} onChange={e => setTempSettings({ ...tempSettings, homeworkPlus: Number(e.target.value) })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
+                                                <div><label className="block text-xs text-slate-400">Ödev Eksisi (-)</label><input type="number" value={tempSettings.homeworkMinus} onChange={e => setTempSettings({ ...tempSettings, homeworkMinus: Number(e.target.value) })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
+                                            </div>
+                                            <div className="space-y-3">
+                                                <h3 className="font-bold text-blue-400 border-b border-slate-700 pb-2">Başlangıç Notu</h3>
+                                                <div><label className="block text-xs text-slate-400">Sözlü Başlangıç Puanı</label><input type="number" value={tempSettings.baseScore} onChange={e => setTempSettings({ ...tempSettings, baseScore: Number(e.target.value) })} className="w-full mt-1 p-2 bg-slate-700 rounded text-white text-sm" /></div>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
 
-                                <div>
-                                    <h2 className="text-xl font-bold text-slate-100 mb-3">Performans Notu Kalemleri ve Yüzdelik Ayarları</h2>
-                                    <div className="bg-slate-900/50 p-6 rounded-xl border border-slate-700">
-                                        <PerfConfigEditor
-                                            perfConfig={tempSettings.perfConfig || DEFAULT_PERF_CONFIG}
-                                            onChange={newCfg => setTempSettings({ ...tempSettings, perfConfig: newCfg })}
-                                            onResetDefault={() => setTempSettings({ ...tempSettings, perfConfig: JSON.parse(JSON.stringify(DEFAULT_PERF_CONFIG)) })}
-                                        />
+                                    <div>
+                                        <h2 className="text-xl font-bold text-slate-100 mb-3">Performans Notu Kalemleri ve Yüzdelik Ayarları</h2>
+                                        <div className="bg-slate-900/50 p-6 rounded-xl border border-slate-700">
+                                            <PerfConfigEditor
+                                                perfConfig={tempSettings.perfConfig || DEFAULT_PERF_CONFIG}
+                                                onChange={newCfg => setTempSettings({ ...tempSettings, perfConfig: newCfg })}
+                                                onResetDefault={() => setTempSettings({ ...tempSettings, perfConfig: JSON.parse(JSON.stringify(DEFAULT_PERF_CONFIG)) })}
+                                            />
+                                        </div>
                                     </div>
-                                </div>
-
-                                <div className="flex justify-end items-center gap-3">
-                                    {showSaveConfirmation && <span className="text-green-400 text-sm font-semibold">Ayarlar Kaydedildi!</span>}
-                                    <button onClick={() => handleSaveFullSettings(tempSettings)} className="bg-green-600 hover:bg-green-700 text-white font-bold py-2.5 px-6 rounded-lg shadow-lg">Ayarları Kaydet</button>
-                                </div>
+                                </fieldset>
                             </div>
                         )}
 
@@ -2095,18 +2408,18 @@
                                     <div>
                                         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-700 pb-4 mb-5">
                                             <div className="flex items-center gap-2">
-                                                <button onClick={() => setActiveSemester(1)} className={`py-2 px-4 font-semibold rounded-lg text-sm ${activeSemester === 1 ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300'}`}>1. Dönem</button>
-                                                <button onClick={() => setActiveSemester(2)} className={`py-2 px-4 font-semibold rounded-lg text-sm ${activeSemester === 2 ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300'}`}>2. Dönem</button>
+                                                <button onClick={() => handleChangeSemester(1)} className={`py-2 px-4 font-semibold rounded-lg text-sm ${activeSemester === 1 ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300'}`}>1. Dönem</button>
+                                                <button onClick={() => handleChangeSemester(2)} className={`py-2 px-4 font-semibold rounded-lg text-sm ${activeSemester === 2 ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300'}`}>2. Dönem</button>
                                             </div>
                                             <div className="flex flex-wrap gap-2">
-                                                <button onClick={() => setIsCriteriaModalOpen(true)} className="bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 px-4 rounded-lg text-sm">⚙️ Kriterleri Düzenle ({currentCriteria.length})</button>
+                                                <button disabled={isLocked} onClick={() => setIsCriteriaModalOpen(true)} className="bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 px-4 rounded-lg text-sm disabled:opacity-40">⚙️ Kriterleri Düzenle ({currentCriteria.length})</button>
                                                 <button onClick={() => handleGenerateDynamicSpeakingSummaryReport(activeSemester)} disabled={isGeneratingPdf} className="bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded-lg text-sm">📥 Özet Rapor (PDF)</button>
                                                 <button onClick={() => handleGenerateDynamicSpeakingDetailedReport(activeSemester)} disabled={isGeneratingPdf} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg text-sm">📥 Bireysel Detay Raporu (PDF)</button>
                                             </div>
                                         </div>
 
                                         <p className="text-xs text-slate-400 mb-4 bg-slate-900/50 p-2.5 rounded-lg border border-slate-700/60">
-                                            💡 <b>İpucu:</b> Kutucuğa doğrudan toplam notu (örn: <b>85</b>) yazıp <b>Enter</b>'a basarsanız puanlar kriterlere otomatik dağıtılır ve <b>Sınavlar (70-15-15)</b> sekmesine de anında yansır.
+                                            💡 <b>İpucu:</b> Kutucuğa doğrudan toplam notu (örn: <b>85</b>) yazıp <b>Enter</b>'a basarsanız puanlar kriterlere otomatik dağıtılır ve <b>Sınavlar (70-15-15)</b> sekmesine de yansır. İşiniz bitince <b>Kaydet</b> butonuna basarak onaylayın.
                                         </p>
 
                                         <div className="space-y-2.5">
@@ -2127,18 +2440,20 @@
                                                             <div className="flex items-center gap-2 bg-slate-900/60 px-3 py-1.5 rounded-lg border border-slate-700">
                                                                 <span className="text-xs text-slate-300">1. Sınav:</span>
                                                                 <QuickSpeakingScoreInput
+                                                                    disabled={isLocked}
                                                                     totalScore={total1}
                                                                     onQuickDistribute={(val) => handleQuickDistributeSpeakingScore(student.id, activeSemester, 1, val)}
                                                                 />
-                                                                <button onClick={() => handleOpenSpeakingModal(student, activeSemester, 1)} className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-1 px-3 rounded">Puanla</button>
+                                                                <button disabled={isLocked} onClick={() => handleOpenSpeakingModal(student, activeSemester, 1)} className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-1 px-3 rounded disabled:opacity-40">Puanla</button>
                                                             </div>
                                                             <div className="flex items-center gap-2 bg-slate-900/60 px-3 py-1.5 rounded-lg border border-slate-700">
                                                                 <span className="text-xs text-slate-300">2. Sınav:</span>
                                                                 <QuickSpeakingScoreInput
+                                                                    disabled={isLocked}
                                                                     totalScore={total2}
                                                                     onQuickDistribute={(val) => handleQuickDistributeSpeakingScore(student.id, activeSemester, 2, val)}
                                                                 />
-                                                                <button onClick={() => handleOpenSpeakingModal(student, activeSemester, 2)} className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-1 px-3 rounded">Puanla</button>
+                                                                <button disabled={isLocked} onClick={() => handleOpenSpeakingModal(student, activeSemester, 2)} className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-1 px-3 rounded disabled:opacity-40">Puanla</button>
                                                             </div>
                                                         </div>
                                                     </div>
@@ -2159,12 +2474,12 @@
                                         </button>
                                     ))}
                                 </div>
-                                {tempClassData ? (
+                                {activeClass ? (
                                     <div>
                                         <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 mb-5">
                                             <div className="flex border-b border-slate-700">
-                                                <button onClick={() => setActiveSemester(1)} className={`py-2 px-4 font-semibold rounded-t-lg text-sm ${activeSemester === 1 ? 'bg-slate-800 border-b-2 border-blue-500 text-white' : 'text-slate-400'}`}>1. Dönem</button>
-                                                <button onClick={() => setActiveSemester(2)} className={`py-2 px-4 font-semibold rounded-t-lg text-sm ${activeSemester === 2 ? 'bg-slate-800 border-b-2 border-blue-500 text-white' : 'text-slate-400'}`}>2. Dönem</button>
+                                                <button onClick={() => handleChangeSemester(1)} className={`py-2 px-4 font-semibold rounded-t-lg text-sm ${activeSemester === 1 ? 'bg-slate-800 border-b-2 border-blue-500 text-white' : 'text-slate-400'}`}>1. Dönem</button>
+                                                <button onClick={() => handleChangeSemester(2)} className={`py-2 px-4 font-semibold rounded-t-lg text-sm ${activeSemester === 2 ? 'bg-slate-800 border-b-2 border-blue-500 text-white' : 'text-slate-400'}`}>2. Dönem</button>
                                             </div>
                                             <input type="text" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Öğrenci ara..." className={`sm:w-72 p-2 bg-slate-900 border border-slate-600 rounded-lg text-sm text-white ${focusClasses}`} />
                                         </div>
@@ -2173,12 +2488,12 @@
                                                 <h3 className="text-lg font-bold text-blue-400">{activeSemester}. Dönem Performans & Kitap Sınavı Değerlendirmeleri</h3>
                                                 <div className="flex flex-wrap gap-2">
                                                     <button
-                                                        onClick={() => { setTempSettings(settings); setIsPerfConfigModalOpen(true); }}
-                                                        className="bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 px-3.5 rounded-lg text-xs sm:text-sm"
+                                                        disabled={isLocked}
+                                                        onClick={() => setIsPerfConfigModalOpen(true)}
+                                                        className="bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 px-3.5 rounded-lg text-xs sm:text-sm disabled:opacity-40"
                                                     >
                                                         ⚙️ Kalemleri & Yüzdeleri Ayarla
                                                     </button>
-                                                    <button onClick={handleSaveAssessments} className="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg text-xs sm:text-sm">Dönemi Kaydet</button>
                                                     <button onClick={() => handleGenerateBookReport(activeSemester)} className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold py-2 px-4 rounded-lg text-xs sm:text-sm">Kitap Raporu (PDF)</button>
                                                     <button onClick={() => handleGenerateSemesterReport(activeSemester)} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg text-xs sm:text-sm">Performans Raporu (PDF)</button>
                                                 </div>
@@ -2186,22 +2501,23 @@
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                                                 <div>
                                                     <label className="block text-xs text-slate-400">1. Kitap / Görev Açıklaması</label>
-                                                    <input type="text" value={tempClassData.bookTitles?.[activeSemester === 1 ? 'donem1' : 'donem2']?.kitap1 || ''} onChange={e => handleTempBookTitleChange(activeSemester === 1 ? 'donem1' : 'donem2', 'kitap1', e.target.value)} className={`w-full mt-1 p-2 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white ${focusClasses}`} />
+                                                    <input disabled={isLocked} type="text" value={activeClass.bookTitles?.[activeSemester === 1 ? 'donem1' : 'donem2']?.kitap1 || ''} onChange={e => handleBookTitleChange(activeSemester === 1 ? 'donem1' : 'donem2', 'kitap1', e.target.value)} className={`w-full mt-1 p-2 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white disabled:opacity-60 ${focusClasses}`} />
                                                 </div>
                                                 <div>
                                                     <label className="block text-xs text-slate-400">2. Kitap / Görev Açıklaması</label>
-                                                    <input type="text" value={tempClassData.bookTitles?.[activeSemester === 1 ? 'donem1' : 'donem2']?.kitap2 || ''} onChange={e => handleTempBookTitleChange(activeSemester === 1 ? 'donem1' : 'donem2', 'kitap2', e.target.value)} className={`w-full mt-1 p-2 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white ${focusClasses}`} />
+                                                    <input disabled={isLocked} type="text" value={activeClass.bookTitles?.[activeSemester === 1 ? 'donem1' : 'donem2']?.kitap2 || ''} onChange={e => handleBookTitleChange(activeSemester === 1 ? 'donem1' : 'donem2', 'kitap2', e.target.value)} className={`w-full mt-1 p-2 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white disabled:opacity-60 ${focusClasses}`} />
                                                 </div>
                                             </div>
                                             <div className="space-y-3">
-                                                {filteredStudents(tempClassData.students).map((st, idx) => (
+                                                {filteredStudents(activeClass.students).map((st, idx) => (
                                                     <StudentAssessmentCard
                                                         key={st.id}
                                                         student={st}
                                                         index={idx}
                                                         semester={activeSemester}
-                                                        onScoreChange={handleTempScoreChange}
+                                                        onScoreChange={handleAssessmentScoreChange}
                                                         perfConfig={activePerfConfig}
+                                                        isLocked={isLocked}
                                                     />
                                                 ))}
                                             </div>
@@ -2213,12 +2529,12 @@
 
                         {activeView === 'classes' && (
                             <div className="fade-in">
-                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6 bg-slate-900/60 p-4 rounded-xl border border-slate-700">
+                                <fieldset disabled={isLocked} className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6 bg-slate-900/60 p-4 rounded-xl border border-slate-700 disabled:opacity-60">
                                     <div>
                                         <h2 className="text-sm font-bold text-purple-400 uppercase tracking-wider mb-2">e-Okul PDF'den Otomatik Sınıf Kur</h2>
-                                        <label className="w-full flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 px-4 rounded-lg cursor-pointer text-sm shadow">
+                                        <label className={`w-full flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 px-4 rounded-lg text-sm shadow ${isLocked ? 'pointer-events-none' : 'cursor-pointer'}`}>
                                             <span>{isParsingPdf ? 'PDF Okunuyor...' : '📄 e-Okul Puan Çizelgesi PDF Yükle'}</span>
-                                            <input type="file" accept="application/pdf" onChange={e => handleEokulPdfUpload(e, null)} disabled={isParsingPdf} className="hidden" />
+                                            <input type="file" accept="application/pdf" onChange={e => handleEokulPdfUpload(e, null)} disabled={isParsingPdf || isLocked} className="hidden" />
                                         </label>
                                         {pdfStatusMsg && <p className="text-green-400 text-xs mt-2 font-semibold">{pdfStatusMsg}</p>}
                                     </div>
@@ -2229,7 +2545,7 @@
                                             <button onClick={handleAddClass} className="bg-blue-600 text-white font-bold py-2 px-5 rounded-lg hover:bg-blue-700 text-sm">Ekle</button>
                                         </div>
                                     </div>
-                                </div>
+                                </fieldset>
 
                                 {classes.length > 0 && (
                                     <div className="flex flex-wrap gap-2 border-b border-slate-700 pb-4 mb-6">
@@ -2238,7 +2554,9 @@
                                                 <button onClick={() => handleSetActiveClassId(c.id)} className={`py-2 px-4 rounded-lg text-sm ${String(activeClass?.id) === String(c.id) ? 'bg-blue-600 font-bold text-white shadow-md' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}`}>
                                                     {c.name} ({c.students.length})
                                                 </button>
-                                                <button onClick={() => setClassToDelete(c)} className="absolute -top-1.5 -right-1.5 bg-red-500 text-white w-4 h-4 rounded-full flex items-center justify-center text-[10px] hover:bg-red-600" title="Sınıfı Sil">✕</button>
+                                                {!isLocked && (
+                                                    <button onClick={() => setClassToDelete(c)} className="absolute -top-1.5 -right-1.5 bg-red-500 text-white w-4 h-4 rounded-full flex items-center justify-center text-[10px] hover:bg-red-600" title="Sınıfı Sil">✕</button>
+                                                )}
                                             </div>
                                         ))}
                                     </div>
@@ -2246,32 +2564,32 @@
 
                                 {activeClass ? (
                                     activeClass.students.length === 0 ? (
-                                        <div className="bg-slate-900/50 border border-slate-700 rounded-xl p-6 space-y-6">
+                                        <fieldset disabled={isLocked} className="bg-slate-900/50 border border-slate-700 rounded-xl p-6 space-y-6 disabled:opacity-60">
                                             <div>
                                                 <h3 className="text-lg font-bold text-white mb-1">{activeClass.name} Sınıfına Öğrenci Aktar</h3>
                                                 <label className="w-full flex items-center justify-center gap-2 bg-purple-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-purple-700 cursor-pointer text-sm">
                                                     <span>{isParsingPdf ? 'Yükleniyor...' : '📄 PDF Dosyası Seç'}</span>
-                                                    <input type="file" accept="application/pdf" onChange={e => handleEokulPdfUpload(e, activeClass.id)} disabled={isParsingPdf} className="hidden" />
+                                                    <input type="file" accept="application/pdf" onChange={e => handleEokulPdfUpload(e, activeClass.id)} disabled={isParsingPdf || isLocked} className="hidden" />
                                                 </label>
                                             </div>
                                             <div className="border-t border-slate-700 pt-5">
                                                 <h3 className="text-lg font-bold text-white mb-2">Metin Listesi Yapıştır</h3>
                                                 <textarea value={listText} onChange={e => setListText(e.target.value)} placeholder={"434 MUHAMMED ALSILES\n500 BAHA KEREM KUDİŞ..."} className={`w-full h-28 p-3 bg-slate-700 border border-slate-600 rounded-lg mb-3 text-white text-sm ${focusClasses}`} />
-                                                <button onClick={handleTextListSave} className="w-full bg-blue-600 text-white font-bold py-2.5 rounded-lg hover:bg-blue-700 text-sm">Kaydet</button>
+                                                <button onClick={handleTextListSave} className="w-full bg-blue-600 text-white font-bold py-2.5 rounded-lg hover:bg-blue-700 text-sm">Listeyi Ekle</button>
                                             </div>
-                                        </div>
+                                        </fieldset>
                                     ) : (
                                         <div>
                                             <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 mb-3">
                                                 <div className="flex border-b border-slate-700">
-                                                    <button onClick={() => setActiveSemester(1)} className={`py-2 px-4 font-semibold rounded-t-lg text-sm ${activeSemester === 1 ? 'bg-slate-800 border-b-2 border-blue-500 text-white' : 'text-slate-400'}`}>1. Dönem</button>
-                                                    <button onClick={() => setActiveSemester(2)} className={`py-2 px-4 font-semibold rounded-t-lg text-sm ${activeSemester === 2 ? 'bg-slate-800 border-b-2 border-blue-500 text-white' : 'text-slate-400'}`}>2. Dönem</button>
+                                                    <button onClick={() => handleChangeSemester(1)} className={`py-2 px-4 font-semibold rounded-t-lg text-sm ${activeSemester === 1 ? 'bg-slate-800 border-b-2 border-blue-500 text-white' : 'text-slate-400'}`}>1. Dönem</button>
+                                                    <button onClick={() => handleChangeSemester(2)} className={`py-2 px-4 font-semibold rounded-t-lg text-sm ${activeSemester === 2 ? 'bg-slate-800 border-b-2 border-blue-500 text-white' : 'text-slate-400'}`}>2. Dönem</button>
                                                 </div>
                                                 <input type="text" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Öğrenci ara..." className={`sm:w-72 p-2 bg-slate-900 border border-slate-600 rounded-lg text-sm text-white ${focusClasses}`} />
                                             </div>
 
                                             <p className="text-xs text-slate-400 mb-3 bg-slate-900/40 p-2 rounded border border-slate-700/50">
-                                                💡 <b>Pratik Kullanım:</b> <b>+</b> veya <b>-</b> tuşlarına normal tıklamak sayıyı <b>1 artırır</b>; aynı tuşa <b>sağ tıklamak</b> (mobil/tahtada <b>basılı tutmak</b>) sayıyı <b>1 azaltır (geri alır)</b>.
+                                                💡 <b>Pratik Kullanım:</b> <b>+</b> veya <b>-</b> tuşlarına normal tıklamak sayıyı <b>1 artırır</b>; aynı tuşa <b>sağ tıklamak</b> (mobil/tahtada <b>basılı tutmak</b>) sayıyı <b>1 azaltır</b>. Değişiklikler siz <b>Kaydet</b>'e basana kadar kalıcı olmaz.
                                             </p>
 
                                             <div className="hidden md:grid grid-cols-12 gap-4 font-bold text-slate-400 text-xs p-2 border-b border-slate-700 mb-2">
@@ -2295,22 +2613,23 @@
                                                         onOpenNotes={setEditingNoteStudent}
                                                         onOpenEdit={setEditingStudent}
                                                         calculateGrade={calculateGrade}
+                                                        isLocked={isLocked}
                                                     />
                                                 ))}
                                             </div>
 
-                                            <div className="mt-8 pt-5 border-t border-slate-700 flex flex-col sm:flex-row gap-2">
+                                            <fieldset disabled={isLocked} className="mt-8 pt-5 border-t border-slate-700 flex flex-col sm:flex-row gap-2 disabled:opacity-50">
                                                 <input type="text" value={newStudentNumber} onChange={e => setNewStudentNumber(e.target.value)} placeholder="Okul No" className={`sm:w-36 p-2 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white ${focusClasses}`} />
                                                 <input type="text" value={newStudentName} onChange={e => setNewStudentName(e.target.value)} placeholder="Öğrenci Adı Soyadı" className={`flex-grow p-2 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white ${focusClasses}`} />
                                                 <button onClick={handleAddStudent} className="bg-green-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-700 text-sm">Ekle</button>
                                                 <label className="flex items-center justify-center bg-purple-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-purple-700 cursor-pointer text-sm">
                                                     <span>PDF Ekle</span>
-                                                    <input type="file" accept="application/pdf" onChange={e => handleEokulPdfUpload(e, activeClass.id)} disabled={isParsingPdf} className="hidden" />
+                                                    <input type="file" accept="application/pdf" onChange={e => handleEokulPdfUpload(e, activeClass.id)} disabled={isParsingPdf || isLocked} className="hidden" />
                                                 </label>
-                                            </div>
+                                            </fieldset>
                                             <div className="flex flex-wrap justify-end items-center mt-6 gap-3">
                                                 {undoMessage && <span className="text-green-400 text-xs font-semibold">{undoMessage}</span>}
-                                                <button onClick={handleUndoLastAction} disabled={!lastAction} className="py-2 px-4 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg text-sm disabled:opacity-50">Son İşlemi Geri Al</button>
+                                                <button onClick={handleUndoLastAction} disabled={!lastAction || isLocked} className="py-2 px-4 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg text-sm disabled:opacity-50">Son İşlemi Geri Al</button>
                                                 <button onClick={handleGenerateSimplePdf} disabled={isGeneratingPdf} className="py-2 px-4 bg-slate-600 hover:bg-slate-500 text-white font-bold rounded-lg text-sm">Basit Rapor</button>
                                                 <button onClick={handleGeneratePlusMinusReport} disabled={isGeneratingPdf} className="py-2 px-4 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-lg text-sm">Artı/Eksi Raporu</button>
                                                 <button onClick={handleGenerateDetailedPdf} disabled={isGeneratingPdf} className="py-2 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-sm">Detaylı Rapor</button>
@@ -2321,6 +2640,76 @@
                             </div>
                         )}
                     </div>
+
+                    {/* SABİT ALT KAYDETME & GÜVENLİK ÇUBUĞU */}
+                    {hasUnsavedChanges && (
+                        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[95%] max-w-4xl bg-slate-900/95 backdrop-blur-md border-2 border-amber-500/80 rounded-2xl shadow-2xl px-4 py-3 z-40 flex flex-col sm:flex-row justify-between items-center gap-3 fade-in">
+                            <div className="flex items-center gap-2.5 text-sm">
+                                <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-amber-500/20 text-amber-400 font-bold shrink-0">!</span>
+                                <div>
+                                    <p className="text-amber-300 font-bold leading-tight">Kaydedilmemiş {pendingChanges.length} değişiklik var</p>
+                                    <p className="text-[11px] text-slate-400">Hatalı giriş olmadığından emin olmak için inceleyip kaydedin.</p>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsDiscardConfirmOpen(true)}
+                                    className="py-2 px-3.5 bg-slate-700 hover:bg-red-600/80 text-slate-200 hover:text-white rounded-lg text-xs sm:text-sm font-semibold transition-colors"
+                                >
+                                    ↩️ İptal Et
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsSaveModalOpen(true)}
+                                    className="py-2 px-5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-xs sm:text-sm shadow-lg"
+                                >
+                                    💾 İncele ve Kaydet
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* KAYDETME ONAY & DEĞİŞİKLİK ÖZETİ MODALI */}
+                    {isSaveModalOpen && (
+                        <SaveConfirmModal
+                            changes={pendingChanges}
+                            onConfirmSave={executeCommitSave}
+                            onDiscardAll={() => { setIsSaveModalOpen(false); setIsDiscardConfirmOpen(true); }}
+                            onCancel={() => setIsSaveModalOpen(false)}
+                        />
+                    )}
+
+                    {/* TÜM DEĞİŞİKLİKLERİ İPTAL ONAY MODALI */}
+                    {isDiscardConfirmOpen && (
+                        <ConfirmDialogModal
+                            title="Değişiklikleri İptal Et"
+                            message={`Kaydedilmemiş ${pendingChanges.length} değişikliği iptal edip son kaydedilen verilere geri dönmek istediğinize emin misiniz?`}
+                            confirmText="Evet, İptal Et"
+                            onConfirm={executeDiscardAll}
+                            onCancel={() => setIsDiscardConfirmOpen(false)}
+                        />
+                    )}
+
+                    {/* KAYDETMEDEN ÇIKIŞ / SEKME GEÇİŞ UYARI MODALI */}
+                    {pendingNavigation && (
+                        <UnsavedNavigationModal
+                            changes={pendingChanges}
+                            onSaveAndContinue={() => {
+                                const navAction = pendingNavigation;
+                                setPendingNavigation(null);
+                                executeCommitSave();
+                                navAction();
+                            }}
+                            onDiscardAndContinue={() => {
+                                const navAction = pendingNavigation;
+                                setPendingNavigation(null);
+                                executeDiscardAll();
+                                navAction();
+                            }}
+                            onCancel={() => setPendingNavigation(null)}
+                        />
+                    )}
 
                     {isPerfConfigModalOpen && (
                         <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 fade-in">
@@ -2337,8 +2726,7 @@
                                     />
                                 </div>
                                 <div className="p-5 border-t border-slate-700 bg-slate-800/90 flex justify-end gap-3">
-                                    <button onClick={() => setIsPerfConfigModalOpen(false)} className="py-2 px-5 bg-slate-600 text-white rounded-lg text-sm">Kapat</button>
-                                    <button onClick={() => { handleSaveFullSettings(tempSettings); setIsPerfConfigModalOpen(false); }} className="py-2 px-6 bg-green-600 hover:bg-green-700 text-white rounded-lg font-bold text-sm">Kaydet ve Uygula</button>
+                                    <button onClick={() => setIsPerfConfigModalOpen(false)} className="py-2 px-5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold text-sm">Tamam</button>
                                 </div>
                             </div>
                         </div>
@@ -2378,7 +2766,7 @@
                     {classToDelete && (
                         <ConfirmDialogModal
                             title="Sınıfı Silme Onayı"
-                            message={`"${classToDelete.name}" sınıfını ve içerisindeki tüm öğrenci verilerini kalıcı olarak silmek istediğinize emin misiniz?`}
+                            message={`"${classToDelete.name}" sınıfını ve içerisindeki tüm öğrenci verilerini silmek istediğinize emin misiniz?`}
                             confirmText="Evet, Sınıfı Sil"
                             onConfirm={() => confirmDeleteClass(classToDelete.id)}
                             onCancel={() => setClassToDelete(null)}
@@ -2399,10 +2787,12 @@
                         <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
                             <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 max-w-lg w-full">
                                 <h3 className="text-lg font-bold text-white mb-3">Öğrenci Notu: <span className="text-blue-400">{editingNoteStudent.name}</span></h3>
-                                <textarea defaultValue={editingNoteStudent.notes} id="student-note-textarea" className="w-full h-40 p-3 bg-slate-700 border border-slate-600 rounded-lg text-white text-sm mb-4" placeholder="Notunuz..." />
+                                <textarea disabled={isLocked} defaultValue={editingNoteStudent.notes} id="student-note-textarea" className="w-full h-40 p-3 bg-slate-700 border border-slate-600 rounded-lg text-white text-sm mb-4 disabled:opacity-60" placeholder="Notunuz..." />
                                 <div className="flex justify-end gap-3">
                                     <button onClick={() => setEditingNoteStudent(null)} className="py-2 px-4 bg-slate-600 text-white rounded-lg text-sm">Kapat</button>
-                                    <button onClick={() => { const val = document.getElementById('student-note-textarea').value; handleSaveNote(editingNoteStudent.id, val); }} className="py-2 px-5 bg-blue-600 text-white rounded-lg font-bold text-sm">Kaydet</button>
+                                    {!isLocked && (
+                                        <button onClick={() => { const val = document.getElementById('student-note-textarea').value; handleSaveNote(editingNoteStudent.id, val); }} className="py-2 px-5 bg-blue-600 text-white rounded-lg font-bold text-sm">Uygula</button>
+                                    )}
                                 </div>
                             </div>
                         </div>
