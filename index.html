@@ -261,6 +261,15 @@
             </svg>
         );
 
+        const TransferIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="17 1 21 5 17 9"></polyline>
+                <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                <polyline points="7 23 3 19 7 15"></polyline>
+                <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+            </svg>
+        );
+
         const DEFAULT_SPEAKING_PRESET = [
             { id: 'ifadeler', label: 'Konuşmada uygun başlangıç ve bitiş ifadeleri kullanılmış ve olaylar/bilgiler sıraya konularak anlatılmıştır.', max: 20 },
             { id: 'gerekce', label: 'Konuşmada öne sürmek için ortaya koyulan önerme gerekçelendirilmiştir.', max: 20 },
@@ -385,6 +394,26 @@
             return result;
         };
 
+        // Farklı konuşma kriterlerine sahip sınıflar arası transferde toplam puanı koruyarak yeni kriterlere uyarlar
+        const remapSpeakingExamsForTargetClass = (speakingExams, sourceCriteria, targetCriteria) => {
+            if (!speakingExams) return JSON.parse(JSON.stringify(newSpeakingExamStructure));
+            const srcIds = (sourceCriteria || []).map(c => c.id).join('|');
+            const tgtIds = (targetCriteria || []).map(c => c.id).join('|');
+            if (srcIds === tgtIds) return JSON.parse(JSON.stringify(speakingExams));
+
+            const remapped = JSON.parse(JSON.stringify(speakingExams));
+            ['donem1', 'donem2'].forEach(dk => {
+                ['sinav1', 'sinav2'].forEach(sk => {
+                    const examObj = remapped?.[dk]?.[sk];
+                    if (examObj && Object.values(examObj).some(v => v !== null && v !== undefined && v !== '')) {
+                        const total = sourceCriteria.reduce((sum, c) => sum + (Number(examObj[c.id]) || 0), 0);
+                        remapped[dk][sk] = distributeSpeakingScoreToCriteria(total, targetCriteria);
+                    }
+                });
+            });
+            return remapped;
+        };
+
         const computePendingChanges = (savedClasses, draftClasses, savedSettings, draftSettings) => {
             const changes = [];
             const fmt = (v) => (v === null || v === undefined || v === '' ? 'Boş' : v);
@@ -416,6 +445,26 @@
             const savedMap = new Map((savedClasses || []).map(c => [String(c.id), c]));
             const draftMap = new Map((draftClasses || []).map(c => [String(c.id), c]));
 
+            // Sınıflar arası transfer edilen öğrencileri tespit et
+            const savedStudentOrigin = new Map();
+            (savedClasses || []).forEach(sc => {
+                (sc.students || []).forEach(ss => {
+                    savedStudentOrigin.set(String(ss.id), { classId: String(sc.id), className: sc.name, student: ss });
+                });
+            });
+
+            const transferredIds = new Set();
+            (draftClasses || []).forEach(dc => {
+                (dc.students || []).forEach(ds => {
+                    const origin = savedStudentOrigin.get(String(ds.id));
+                    if (origin && origin.classId !== String(dc.id)) {
+                        transferredIds.add(String(ds.id));
+                        const tag = `${ds.schoolNumber ? '[' + ds.schoolNumber + '] ' : ''}${ds.name}`;
+                        changes.push(`Sınıf Transferi • ${tag}: ${origin.className} → ${dc.name}`);
+                    }
+                });
+            });
+
             (savedClasses || []).forEach(sc => {
                 if (!draftMap.has(String(sc.id))) {
                     changes.push(`Sınıf Silindi • ${sc.name} (${(sc.students || []).length} öğrenci)`);
@@ -425,7 +474,8 @@
             (draftClasses || []).forEach(dc => {
                 const sc = savedMap.get(String(dc.id));
                 if (!sc) {
-                    changes.push(`Yeni Sınıf Eklendi • ${dc.name} (${(dc.students || []).length} öğrenci)`);
+                    const nonTransferredCount = (dc.students || []).filter(s => !transferredIds.has(String(s.id))).length;
+                    changes.push(`Yeni Sınıf Eklendi • ${dc.name} (${nonTransferredCount} öğrenci)`);
                     return;
                 }
 
@@ -454,10 +504,14 @@
                 const removedStudents = [];
 
                 (sc.students || []).forEach(ss => {
-                    if (!draftStMap.has(String(ss.id))) removedStudents.push(ss);
+                    if (!draftStMap.has(String(ss.id)) && !transferredIds.has(String(ss.id))) {
+                        removedStudents.push(ss);
+                    }
                 });
 
                 (dc.students || []).forEach(ds => {
+                    if (transferredIds.has(String(ds.id))) return;
+
                     const ss = savedStMap.get(String(ds.id));
                     if (!ss) {
                         addedStudents.push(ds);
@@ -718,6 +772,80 @@
             );
         };
 
+        const TransferStudentModal = ({ student, currentClass, allClasses, onTransfer, onClose }) => {
+            const otherClasses = allClasses.filter(c => String(c.id) !== String(currentClass.id));
+            const [targetClassId, setTargetClassId] = useState('');
+
+            const selectedTarget = otherClasses.find(c => String(c.id) === String(targetClassId));
+            const duplicateNoWarning = selectedTarget && student.schoolNumber
+                ? selectedTarget.students.find(s => String(s.schoolNumber) === String(student.schoolNumber))
+                : null;
+
+            return (
+                <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 fade-in">
+                    <div className="bg-slate-800 rounded-xl p-6 border border-purple-500/50 max-w-md w-full shadow-2xl">
+                        <h3 className="text-lg font-bold text-purple-300 mb-1">Öğrenciyi Başka Sınıfa Transfer Et</h3>
+                        <p className="text-xs text-slate-400 mb-4">
+                            Mevcut Sınıf: <b className="text-white">{currentClass.name}</b>
+                        </p>
+
+                        <div className="bg-slate-900/70 border border-slate-700 rounded-lg p-3 mb-4 text-sm">
+                            <span className="text-amber-400 font-bold mr-2">{student.schoolNumber ? `[${student.schoolNumber}]` : ''}</span>
+                            <span className="text-white font-semibold">{student.name}</span>
+                        </div>
+
+                        {otherClasses.length === 0 ? (
+                            <p className="text-sm text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 mb-5">
+                                Transfer edilebilecek başka bir sınıf bulunmuyor. Önce yeni bir sınıf oluşturun.
+                            </p>
+                        ) : (
+                            <div className="space-y-3 mb-5">
+                                <div>
+                                    <label className="block text-xs text-slate-300 font-semibold mb-1.5">Hedef Sınıfı Seçiniz</label>
+                                    <select
+                                        value={targetClassId}
+                                        onChange={e => setTargetClassId(e.target.value)}
+                                        className={`w-full p-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white text-sm font-semibold ${focusClasses}`}
+                                    >
+                                        <option value="">-- Sınıf Seçiniz --</option>
+                                        {otherClasses.map(c => (
+                                            <option key={c.id} value={c.id}>
+                                                {c.name} ({c.students.length} öğrenci)
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <p className="text-[11px] text-slate-400 leading-relaxed">
+                                    Tüm 1. ve 2. dönem artı/eksileri, yazılı/dinleme/konuşma puanları, performans notları ve özel notlar eksiksiz şekilde aktarılır.
+                                </p>
+
+                                {duplicateNoWarning && (
+                                    <div className="text-xs text-amber-200 bg-amber-500/15 border border-amber-500/40 rounded-lg p-2.5">
+                                        ⚠️ <b>Uyarı:</b> {selectedTarget.name} sınıfında <b>[{student.schoolNumber}]</b> numaralı başka bir öğrenci ({duplicateNoWarning.name}) zaten kayıtlı. Yine de transfer edebilirsiniz.
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        <div className="flex justify-end gap-3">
+                            <button type="button" onClick={onClose} className="py-2 px-4 bg-slate-600 hover:bg-slate-500 text-white rounded-lg text-sm font-semibold">Vazgeç</button>
+                            {otherClasses.length > 0 && (
+                                <button
+                                    type="button"
+                                    disabled={!targetClassId}
+                                    onClick={() => onTransfer(student.id, targetClassId)}
+                                    className="py-2 px-5 bg-purple-600 hover:bg-purple-500 text-white rounded-lg font-bold text-sm shadow disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                    ⇄ Transfer Et
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
         const CriteriaManagerModal = ({ activeClass, onSaveCriteria, onCopyCriteriaToAll, onClose }) => {
             const initialCriteria = (activeClass.speakingCriteria && activeClass.speakingCriteria.length > 0)
                 ? activeClass.speakingCriteria
@@ -919,7 +1047,6 @@
             );
         });
 
-        // Bağımsız tanımlı sınav notu girişi (her tuş vuruşunda imleç odağını korur)
         const ExamPartInput = memo(({ studentId, donemKey, sinavKey, field, label, value, isLocked, onExamPartChange }) => (
             <div className="flex justify-between items-center space-x-2">
                 <label className="text-slate-300 text-sm">{label}</label>
@@ -1029,7 +1156,6 @@
             );
         });
 
-        // Bağımsız tanımlı performans notu girişi (her tuş vuruşunda imleç odağını korur)
         const AssessmentNoteInput = memo(({ studentId, donemKey, item, value, isLocked, onScoreChange }) => (
             <div className="flex justify-between items-center space-x-2">
                 <label className="text-slate-400 text-sm">
@@ -1153,14 +1279,15 @@
             );
         };
 
-        const StudentScoreRow = memo(({ student, scores, index, onUpdateScore, onManualChange, onDelete, onOpenNotes, onOpenEdit, calculateGrade, isLocked }) => {
+        const StudentScoreRow = memo(({ student, scores, index, onUpdateScore, onManualChange, onDelete, onOpenNotes, onOpenEdit, onOpenTransfer, calculateGrade, isLocked }) => {
             const calculatedGrade = calculateGrade(scores);
             return (
                 <div className="bg-slate-800/50 rounded-lg p-3.5 flex flex-col md:grid md:grid-cols-12 md:gap-4 md:items-center hover:bg-slate-700/40 border border-slate-700/40">
-                    <div className="col-span-4 font-medium text-slate-100 flex items-center gap-2 mb-3 md:mb-0">
+                    <div className="col-span-4 font-medium text-slate-100 flex items-center gap-1.5 mb-3 md:mb-0">
                         <span className="text-slate-500 font-semibold w-6">{index + 1}.</span>
                         <button disabled={isLocked} onClick={() => onDelete(student)} className="p-1 text-red-400/60 hover:text-red-400 hover:bg-red-500/10 rounded disabled:opacity-30" title="Öğrenciyi Sil">✕</button>
                         <button disabled={isLocked} onClick={() => onOpenEdit(student)} className="p-1 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10 rounded disabled:opacity-30" title="Bilgileri Düzenle"><EditIcon /></button>
+                        <button disabled={isLocked} onClick={() => onOpenTransfer(student)} className="p-1 text-purple-400 hover:text-purple-300 hover:bg-purple-500/10 rounded disabled:opacity-30" title="Başka Sınıfa Transfer Et"><TransferIcon /></button>
                         {student.schoolNumber && <span className="text-amber-400 font-bold text-sm">[{student.schoolNumber}]</span>}
                         <span className="truncate">{student.name}</span>
                     </div>
@@ -1205,6 +1332,7 @@
             const [activeClassId, setActiveClassId] = useState(null);
             const [editingNoteStudent, setEditingNoteStudent] = useState(null);
             const [editingStudent, setEditingStudent] = useState(null);
+            const [transferringStudent, setTransferringStudent] = useState(null);
             const [classToDelete, setClassToDelete] = useState(null);
             const [studentToDelete, setStudentToDelete] = useState(null);
             const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
@@ -1516,6 +1644,37 @@
                     students: sortStudentsList(c.students.map(s => s.id === studentId ? { ...s, schoolNumber: newNo, name: newName } : s))
                 } : c));
                 setEditingStudent(null);
+            };
+
+            const handleTransferStudent = (studentId, targetClassId) => {
+                if (!activeClass || !targetClassId || String(activeClass.id) === String(targetClassId)) return;
+                const studentToMove = activeClass.students.find(s => String(s.id) === String(studentId));
+                const targetClass = classes.find(c => String(c.id) === String(targetClassId));
+                if (!studentToMove || !targetClass) return;
+
+                const sourceCriteria = getClassSpeakingCriteria(activeClass);
+                const targetCriteria = getClassSpeakingCriteria(targetClass);
+
+                const clonedStudent = JSON.parse(JSON.stringify(studentToMove));
+                clonedStudent.speakingExams = remapSpeakingExamsForTargetClass(clonedStudent.speakingExams, sourceCriteria, targetCriteria);
+
+                setClasses(prev => prev.map(cls => {
+                    if (String(cls.id) === String(activeClass.id)) {
+                        return { ...cls, students: cls.students.filter(s => String(s.id) !== String(studentId)) };
+                    }
+                    if (String(cls.id) === String(targetClassId)) {
+                        return { ...cls, students: sortStudentsList([...cls.students, clonedStudent]) };
+                    }
+                    return cls;
+                }));
+
+                if (lastAction && String(lastAction.studentId) === String(studentId)) {
+                    setLastAction(null);
+                }
+
+                setTransferringStudent(null);
+                setSaveToastMsg(`⇄ ${clonedStudent.name}, ${targetClass.name} sınıfına aktarıldı. Kaydet'e basarak onaylayın.`);
+                setTimeout(() => setSaveToastMsg(''), 4500);
             };
 
             const handleExamPartChange = useCallback((studentId, donemKey, sinavKey, field, rawVal) => {
@@ -2615,7 +2774,7 @@
                                             </div>
 
                                             <p className="text-xs text-slate-400 mb-3 bg-slate-900/40 p-2 rounded border border-slate-700/50">
-                                                💡 <b>Pratik Kullanım:</b> <b>+</b> veya <b>-</b> tuşlarına normal tıklamak sayıyı <b>1 artırır</b>; aynı tuşa <b>sağ tıklamak</b> (mobil/tahtada <b>basılı tutmak</b>) sayıyı <b>1 azaltır</b>. Değişiklikler siz <b>Kaydet</b>'e basana kadar kalıcı olmaz.
+                                                💡 <b>Pratik Kullanım:</b> <b>+</b> veya <b>-</b> tuşlarına normal tıklamak sayıyı <b>1 artırır</b>; aynı tuşa <b>sağ tıklamak</b> (mobil/tahtada <b>basılı tutmak</b>) sayıyı <b>1 azaltır</b>. <b>⇄</b> tuşuyla öğrenciyi tüm verileriyle başka sınıfa aktarabilirsiniz.
                                             </p>
 
                                             <div className="hidden md:grid grid-cols-12 gap-4 font-bold text-slate-400 text-xs p-2 border-b border-slate-700 mb-2">
@@ -2638,6 +2797,7 @@
                                                         onDelete={setStudentToDelete}
                                                         onOpenNotes={setEditingNoteStudent}
                                                         onOpenEdit={setEditingStudent}
+                                                        onOpenTransfer={setTransferringStudent}
                                                         calculateGrade={calculateGrade}
                                                         isLocked={isLocked}
                                                     />
@@ -2782,6 +2942,16 @@
                             student={editingStudent}
                             onSave={handleUpdateStudentInfo}
                             onClose={() => setEditingStudent(null)}
+                        />
+                    )}
+
+                    {transferringStudent && activeClass && (
+                        <TransferStudentModal
+                            student={transferringStudent}
+                            currentClass={activeClass}
+                            allClasses={classes}
+                            onTransfer={handleTransferStudent}
+                            onClose={() => setTransferringStudent(null)}
                         />
                     )}
 
