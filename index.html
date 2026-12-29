@@ -122,31 +122,6 @@ const BUILTIN_SPEAKING_TEMPLATES = [
     { id: 'builtin_siir', name: 'Şiir / Metin Sunumu (5 Kriter)', builtin: true, items: POETRY_SPEAKING_PRESET }
 ];
 
-const IN_CLASS_CRITERIA = {
-    derse_zamaninda_gelme: { label: 'Derse zamanında gelme', max: 5 },
-    derse_devam_ilgi_saygi: { label: 'Derse devam, ilgi ve saygı', max: 10 },
-    arac_gerec: { label: 'Ders araç ve gereçlerini getirme', max: 10 },
-    ilgi_not_tutma: { label: 'Derse ilgi ve not tutma', max: 10 },
-    soru_cevap: { label: 'Soru ve önerilere cevap verme', max: 10 },
-    elestirel_dusunme: { label: 'Eleştirel düşünerek soru sorma', max: 10 },
-    uygulama_istekli: { label: 'Uygulamalara katılmaya istekli olma', max: 10 },
-    turkce_kullanimi: { label: 'Türkçeyi doğru kullanma ve olumlu davranış', max: 10 },
-    on_hazirlik: { label: 'Konuya ön hazırlık yaparak gelme', max: 15 },
-    odev_zamaninda: { label: 'Ödevlerini zamanında yapma', max: 10 }
-};
-
-const PERFORMANCE_TASK_CRITERIA = {
-    ogretmenle_gorusme: { label: 'Öğretmenle düzenli görüşme ve önerileri dikkate alma', max: 5 },
-    plan_yapma: { label: 'Ödeve uygun plan yapma ve bu plana göre ödevini hazırlama', max: 5 },
-    bilgi_dogruluk: { label: 'Bilgilerin doğruluğu ve özgünlüğü', max: 10 },
-    kavram_anlatma: { label: 'Temel kavramları anlatma, konunun özünü ifade etme', max: 15 },
-    sunum_hakimiyet: { label: 'Ödevi sunma ve konuya hakimiyet', max: 25 },
-    materyal_destek: { label: 'Yeterli materyalle (poster, grafik vb.) destekleme', max: 10 },
-    anlasilir_yazma: { label: 'Anlaşılır yazma ve dilbilgisi kurallarına uyma', max: 10 },
-    kaynak_kullanma: { label: 'Farklı kaynaklardan yararlanma ve belirtme', max: 10 },
-    zamaninda_teslim: { label: 'Ödevi zamanında teslim etme', max: 10 }
-};
-
 const defaultScores = { inClassPlus: 0, inClassMinus: 0, homeworkPlus: 0, homeworkMinus: 0 };
 const newAssessmentStructure = { donem1: { dersIciDurum: null, yazma1: null, yazma2: null, kitap1: null, kitap2: null }, donem2: { dersIciDurum: null, yazma1: null, yazma2: null, kitap1: null, kitap2: null } };
 const newBookTitleStructure = { donem1: { kitap1: '', kitap2: '' }, donem2: { kitap1: '', kitap2: '' } };
@@ -154,10 +129,149 @@ const newSpeakingExamStructure = { donem1: { sinav1: null, sinav2: null }, donem
 const newWrittenListeningStructure = { donem1: { sinav1: { yazili: null, dinleme: null }, sinav2: { yazili: null, dinleme: null } }, donem2: { sinav1: { yazili: null, dinleme: null }, sinav2: { yazili: null, dinleme: null } } };
 const newBookProgressStructure = { activeBookId: '', books: {} };
 
-// Yardımcı Fonksiyonlar
 const getClassGradeLevel = (clsName) => {
     const m = String(clsName || '').trim().match(/^(\d+)/);
     return m ? m[1] : '';
+};
+
+// Her kademe için ayrı renk paleti (9: Mavi, 10: Yeşil, 11: Turuncu, 12: Mor)
+const getGradeColorClasses = (clsName, isActive) => {
+    const g = getClassGradeLevel(clsName);
+    const palettes = {
+        '9': {
+            active: 'bg-sky-600 border-sky-300 text-white font-bold shadow-lg ring-2 ring-sky-400/60',
+            inactive: 'bg-sky-950/70 border-sky-700/70 text-sky-200 hover:bg-sky-900/80'
+        },
+        '10': {
+            active: 'bg-emerald-600 border-emerald-300 text-white font-bold shadow-lg ring-2 ring-emerald-400/60',
+            inactive: 'bg-emerald-950/70 border-emerald-700/70 text-emerald-200 hover:bg-emerald-900/80'
+        },
+        '11': {
+            active: 'bg-amber-600 border-amber-300 text-white font-bold shadow-lg ring-2 ring-amber-400/60',
+            inactive: 'bg-amber-950/70 border-amber-700/70 text-amber-200 hover:bg-amber-900/80'
+        },
+        '12': {
+            active: 'bg-purple-600 border-purple-300 text-white font-bold shadow-lg ring-2 ring-purple-400/60',
+            inactive: 'bg-purple-950/70 border-purple-700/70 text-purple-200 hover:bg-purple-900/80'
+        }
+    };
+    const p = palettes[g] || {
+        active: 'bg-indigo-600 border-indigo-300 text-white font-bold shadow-lg ring-2 ring-indigo-400/60',
+        inactive: 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700'
+    };
+    return isActive ? p.active : p.inactive;
+};
+
+const sortClassesByGrade = (list) => {
+    return [...(list || [])].sort((a, b) => {
+        const ga = parseInt(getClassGradeLevel(a.name), 10);
+        const gb = parseInt(getClassGradeLevel(b.name), 10);
+        if (!isNaN(ga) && !isNaN(gb) && ga !== gb) return ga - gb;
+        if (!isNaN(ga) && isNaN(gb)) return -1;
+        if (isNaN(ga) && !isNaN(gb)) return 1;
+        return String(a.name || '').localeCompare(String(b.name || ''), 'tr', { numeric: true });
+    });
+};
+
+// ORTAK SINIF SEKME ÇUBUĞU (Kademe Renkli + Sürükle-Bırak + Kademeye Göre Sıralama)
+const ClassTabBar = ({ classes, activeClassId, onSelectClass, onDeleteClass, onReorderClasses, onAutoSortClasses, isLocked, renderExtraBadge }) => {
+    const [draggedIdx, setDraggedIdx] = useState(null);
+    const [dragOverIdx, setDragOverIdx] = useState(null);
+
+    if (!classes || classes.length === 0) return null;
+
+    const handleDragStart = (e, idx) => {
+        if (isLocked) return;
+        setDraggedIdx(idx);
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(idx));
+    };
+
+    const handleDragOver = (e, idx) => {
+        if (isLocked || draggedIdx === null) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (dragOverIdx !== idx) setDragOverIdx(idx);
+    };
+
+    const handleDrop = (e, targetIdx) => {
+        e.preventDefault();
+        if (isLocked || draggedIdx === null) return;
+        if (draggedIdx !== targetIdx) onReorderClasses(draggedIdx, targetIdx);
+        setDraggedIdx(null);
+        setDragOverIdx(null);
+    };
+
+    const handleDragEnd = () => {
+        setDraggedIdx(null);
+        setDragOverIdx(null);
+    };
+
+    return (
+        <div className="border-b border-slate-700 pb-4 mb-5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                    <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-sky-500"></span>9. Sınıf</span>
+                    <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>10. Sınıf</span>
+                    <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>11. Sınıf</span>
+                    <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-purple-500"></span>12. Sınıf</span>
+                    {!isLocked && classes.length > 1 && <span className="hidden sm:inline text-slate-500 ml-1">• Sürükleyip yer değiştirebilirsiniz</span>}
+                </div>
+                {classes.length > 1 && (
+                    <button
+                        type="button"
+                        disabled={isLocked}
+                        onClick={onAutoSortClasses}
+                        title="Sınıfları 9, 10, 11, 12 sırasına göre otomatik diz"
+                        className="text-xs bg-slate-700/90 hover:bg-slate-600 border border-slate-600 text-slate-200 font-semibold py-1 px-2.5 rounded-lg disabled:opacity-40 transition-colors"
+                    >
+                        ⇅ Kademeye Göre Sırala
+                    </button>
+                )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+                {classes.map((c, idx) => {
+                    const isActive = String(activeClassId) === String(c.id);
+                    const colorCls = getGradeColorClasses(c.name, isActive);
+                    const isBeingDragged = draggedIdx === idx;
+                    const isDropTarget = dragOverIdx === idx && draggedIdx !== idx;
+                    return (
+                        <div
+                            key={c.id}
+                            draggable={!isLocked}
+                            onDragStart={e => handleDragStart(e, idx)}
+                            onDragOver={e => handleDragOver(e, idx)}
+                            onDrop={e => handleDrop(e, idx)}
+                            onDragEnd={handleDragEnd}
+                            className={`relative transition-transform ${isBeingDragged ? 'opacity-40 scale-95' : ''} ${isDropTarget ? 'scale-105 ring-2 ring-white rounded-lg' : ''}`}
+                        >
+                            <button
+                                type="button"
+                                onClick={() => onSelectClass(c.id)}
+                                className={`py-2 px-3.5 rounded-lg text-sm border flex items-center gap-1.5 transition-all ${colorCls} ${!isLocked ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                            >
+                                {!isLocked && <span className="text-[11px] opacity-55 select-none">⋮⋮</span>}
+                                <span>{c.name}</span>
+                                <span className="text-xs opacity-80">({c.students.length})</span>
+                                {renderExtraBadge && renderExtraBadge(c, isActive)}
+                            </button>
+                            {onDeleteClass && !isLocked && (
+                                <button
+                                    type="button"
+                                    onClick={e => { e.stopPropagation(); onDeleteClass(c); }}
+                                    className="absolute -top-1.5 -right-1.5 bg-red-500 hover:bg-red-600 text-white w-4 h-4 rounded-full text-[10px] flex items-center justify-center shadow"
+                                    title="Sınıfı Sil"
+                                >
+                                    ✕
+                                </button>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
 };
 
 const getExamSpeakingCriteria = (cls, donemKey, sinavKey) => {
@@ -304,6 +418,14 @@ const computePendingChanges = (savedClasses, draftClasses, savedSettings, draftS
     const textbookList = draftSettings?.textbooks || DEFAULT_TEXTBOOKS;
     const savedMap = new Map((savedClasses || []).map(c => [String(c.id), c]));
     const draftMap = new Map((draftClasses || []).map(c => [String(c.id), c]));
+
+    // Sınıf sıralaması değişimini algıla
+    const commonSavedOrder = (savedClasses || []).filter(c => draftMap.has(String(c.id))).map(c => String(c.id)).join(',');
+    const commonDraftOrder = (draftClasses || []).filter(c => savedMap.has(String(c.id))).map(c => String(c.id)).join(',');
+    if (commonSavedOrder !== commonDraftOrder) {
+        changes.push('Sınıflar • Sınıf sıralaması güncellendi');
+    }
+
     const originMap = new Map();
     (savedClasses || []).forEach(sc => (sc.students || []).forEach(ss => originMap.set(String(ss.id), { classId: String(sc.id), className: sc.name })));
     const transferredIds = new Set();
@@ -442,7 +564,6 @@ function AuthScreen() {
     );
 }
 
-// GELİŞMİŞ KONUŞMA KRİTERLERİ & ŞABLON YÖNETİCİSİ
 const CriteriaManagerModal = ({ activeClass, allClasses, activeSemester, customTemplates, onSaveTemplate, onDeleteTemplate, onApplyCriteria, onClose }) => {
     const donemKey = activeSemester === 1 ? 'donem1' : 'donem2';
     const [targetExamKey, setTargetExamKey] = useState('sinav1');
@@ -455,7 +576,6 @@ const CriteriaManagerModal = ({ activeClass, allClasses, activeSemester, customT
     const isCurrentExamGraded = isSpeakingExamGraded(activeClass, donemKey, targetExamKey);
     const totalMax = items.reduce((s, it) => s + (Number(it.max) || 0), 0);
 
-    // Mevcut sınıflardaki düzeyleri bul (9, 10, 11, 12)
     const availableGrades = useMemo(() => {
         const set = new Set();
         (allClasses || []).forEach(c => { const g = getClassGradeLevel(c.name); if (g) set.add(g); });
@@ -496,7 +616,6 @@ const CriteriaManagerModal = ({ activeClass, allClasses, activeSemester, customT
                     <button onClick={onClose} className="text-slate-400 hover:text-white p-1">✕</button>
                 </div>
 
-                {/* Sınav Seçimi (1. Sınav / 2. Sınav) ve Koruma Durumu */}
                 <div className="px-5 py-3 bg-slate-900/70 border-b border-slate-700 flex flex-wrap justify-between items-center gap-3">
                     <div className="flex items-center gap-2">
                         <span className="text-xs font-bold text-slate-400">Hangi Sınav:</span>
@@ -517,11 +636,10 @@ const CriteriaManagerModal = ({ activeClass, allClasses, activeSemester, customT
 
                 {isCurrentExamGraded && (
                     <div className="mx-5 mt-3 bg-amber-500/15 border border-amber-500/50 text-amber-200 text-xs rounded-lg p-3">
-                        🔒 <b>Koruma Aktif:</b> {activeClass.name} sınıfında {activeSemester}. Dönem {targetExamKey === 'sinav1' ? '1.' : '2.'} Konuşma Sınavı için puan girişi yapıldığı için bu sınıfın mevcut kriterleri değiştirilemez. Yine de bu kriterleri şablon olarak kaydedebilir veya puanlanmamış diğer sınıflara uygulayabilirsiniz.
+                        🔒 <b>Koruma Aktif:</b> {activeClass.name} sınıfında {activeSemester}. Dönem {targetExamKey === 'sinav1' ? '1.' : '2.'} Konuşma Sınavı için puan girişi yapıldığı için bu sınıfın mevcut kriterleri değiştirilemez.
                     </div>
                 )}
 
-                {/* Şablon Seçme ve Yeni Şablon Kaydetme Alanı */}
                 <div className="px-5 py-3 bg-slate-900/40 border-b border-slate-700 space-y-2.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-xs font-bold text-sky-400 mr-1">📋 Şablonlar:</span>
@@ -543,7 +661,6 @@ const CriteriaManagerModal = ({ activeClass, allClasses, activeSemester, customT
                     {templateMsg && <p className="text-xs text-emerald-300 font-semibold">{templateMsg}</p>}
                 </div>
 
-                {/* Kriter Listesi */}
                 <div className="p-4 sm:p-5 overflow-y-auto space-y-2.5 flex-1">
                     {items.map((item, idx) => (
                         <div key={item.id || idx} className="flex items-start gap-2 bg-slate-900/50 p-2.5 rounded-lg border border-slate-700/70">
@@ -563,10 +680,9 @@ const CriteriaManagerModal = ({ activeClass, allClasses, activeSemester, customT
                     )}
                 </div>
 
-                {/* Uygulama Seçenekleri (Bu Sınıf / 9'lar / 10'lar / Hepsi) */}
                 <div className="p-4 border-t border-slate-700 bg-slate-800/95 space-y-2.5">
                     <div className="text-[11px] text-slate-400">
-                        🛡️ <b>Güvenli Uygulama:</b> Aşağıdaki seçenekler sadece henüz puanlanmamış sınıfların <b>{targetExamKey === 'sinav1' ? '1. Sınav' : '2. Sınav'}</b> kriterlerini günceller; yapılmış sınavlar korunur.
+                        🛡️ <b>Güvenli Uygulama:</b> Sadece henüz puanlanmamış sınıfların <b>{targetExamKey === 'sinav1' ? '1. Sınav' : '2. Sınav'}</b> kriterleri güncellenir; yapılmış sınavlar korunur.
                     </div>
                     <div className="flex flex-wrap justify-between items-center gap-2">
                         <div className="flex flex-wrap gap-1.5">
@@ -593,7 +709,6 @@ const CriteriaManagerModal = ({ activeClass, allClasses, activeSemester, customT
     );
 };
 
-// DERS KİTAPLARI YÖNETİCİSİ & GÖRÜNTÜLEYİCİ
 const TextbookManagerModal = ({ textbooks, onSave, onClose }) => {
     const [items, setItems] = useState(JSON.parse(JSON.stringify(textbooks?.length ? textbooks : DEFAULT_TEXTBOOKS)));
     const update = (idx, f, v) => setItems(prev => prev.map((it, i) => i === idx ? { ...it, [f]: v } : it));
@@ -624,7 +739,7 @@ const TextbookManagerModal = ({ textbooks, onSave, onClose }) => {
     );
 };
 
-const TextbookTabView = ({ classes, activeClass, textbooks, onSelectClass, onUpdateBookProgress, onOpenBookManager, isLocked }) => {
+const TextbookTabView = ({ classes, activeClass, textbooks, onSelectClass, onReorderClasses, onAutoSortClasses, onUpdateBookProgress, onOpenBookManager, isLocked }) => {
     const bookList = textbooks?.length ? textbooks : DEFAULT_TEXTBOOKS;
     const selectedBookId = resolveClassDefaultBookId(activeClass, bookList);
     const selectedBook = bookList.find(b => b.id === selectedBookId) || bookList[0];
@@ -668,22 +783,23 @@ const TextbookTabView = ({ classes, activeClass, textbooks, onSelectClass, onUpd
 
     return (
         <div className="fade-in space-y-4">
-            <div className="bg-slate-900/60 border border-slate-700 rounded-xl p-3.5">
+            <div className="bg-slate-900/50 border border-slate-700 rounded-xl p-3.5">
                 <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
                     <span className="text-xs font-bold uppercase text-sky-400">Sınıflar & Kaldıkları Sayfalar</span>
                     <button type="button" disabled={isLocked} onClick={onOpenBookManager} className="text-xs bg-amber-600 hover:bg-amber-500 text-white font-bold py-1.5 px-3 rounded-lg disabled:opacity-40">📚 Kitapları Yönet ({bookList.length})</button>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                    {classes.map(c => {
+                <ClassTabBar
+                    classes={classes}
+                    activeClassId={activeClass?.id}
+                    onSelectClass={onSelectClass}
+                    onReorderClasses={onReorderClasses}
+                    onAutoSortClasses={onAutoSortClasses}
+                    isLocked={isLocked}
+                    renderExtraBadge={(c) => {
                         const cProg = c.bookProgress?.books?.[resolveClassDefaultBookId(c, bookList)];
-                        const active = String(activeClass?.id) === String(c.id);
-                        return (
-                            <button key={c.id} onClick={() => onSelectClass(c.id)} className={`py-1.5 px-3 rounded-lg text-sm flex items-center gap-2 border ${active ? 'bg-blue-600 border-blue-400 font-bold text-white' : 'bg-slate-800 border-slate-700 text-slate-200'}`}>
-                                <span>{c.name}</span><span className={`text-[11px] px-1.5 py-0.5 rounded font-bold ${cProg?.page ? 'bg-slate-900 text-emerald-400' : 'bg-slate-900/60 text-slate-500'}`}>{cProg?.page ? `s.${cProg.page}` : '—'}</span>
-                            </button>
-                        );
-                    })}
-                </div>
+                        return <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${cProg?.page ? 'bg-slate-900/90 text-amber-300' : 'bg-slate-900/50 text-slate-400'}`}>{cProg?.page ? `s.${cProg.page}` : '—'}</span>;
+                    }}
+                />
             </div>
             {activeClass && selectedBook && (
                 <Fragment>
@@ -749,7 +865,6 @@ const TextbookTabView = ({ classes, activeClass, textbooks, onSelectClass, onUpd
     );
 };
 
-// DİĞER YARDIMCI BİLEŞENLER
 const PerfConfigEditor = ({ perfConfig, onChange, onResetDefault }) => {
     const p1 = perfConfig?.perf1Items || DEFAULT_PERF_CONFIG.perf1Items, p2 = perfConfig?.perf2Items || DEFAULT_PERF_CONFIG.perf2Items;
     const upd = (gk, idx, f, v) => { const l = [...(perfConfig[gk] || [])]; l[idx] = { ...l[idx], [f]: v }; onChange({ ...perfConfig, [gk]: l }); };
@@ -984,11 +1099,10 @@ function PerformancePanel({ user }) {
     const [classToDelete, setClassToDelete] = useState(null);
     const [studentToDelete, setStudentToDelete] = useState(null);
     const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
-    const [lastAction, setLastAction] = useState(null);
     const [settings, setSettings] = useState({ teacherName: '', schoolName: '', branchName: '', inClassPlus: 2, inClassMinus: -1, homeworkPlus: 5, homeworkMinus: -3, baseScore: 70, perfConfig: JSON.parse(JSON.stringify(DEFAULT_PERF_CONFIG)), textbooks: JSON.parse(JSON.stringify(DEFAULT_TEXTBOOKS)), speakingTemplates: [] });
     const [tempSettings, setTempSettings] = useState(settings);
     const [saveToastMsg, setSaveToastMsg] = useState('');
-    const [newClassName, setNewClassName] = useState(''), [newStudentNumber, setNewStudentNumber] = useState(''), [newStudentName, setNewStudentName] = useState(''), [listText, setListText] = useState('');
+    const [newClassName, setNewClassName] = useState(''), [newStudentNumber, setNewStudentNumber] = useState(''), [newStudentName, setNewStudentName] = useState('');
     const [isParsingPdf, setIsParsingPdf] = useState(false), [isLoading, setIsLoading] = useState(true), [activeSemester, setActiveSemester] = useState(1), [searchTerm, setSearchTerm] = useState('');
     const [evaluatingSpeaking, setEvaluatingSpeaking] = useState(null);
     const [isCriteriaModalOpen, setIsCriteriaModalOpen] = useState(false), [isPerfConfigModalOpen, setIsPerfConfigModalOpen] = useState(false), [isBookManagerOpen, setIsBookManagerOpen] = useState(false);
@@ -1036,7 +1150,6 @@ function PerformancePanel({ user }) {
                         s.assessments.donem2 = syncAuto(s.assessments.donem2, calcGradeWithSettings(s.scores.donem2, ls), ls.perfConfig);
                         return s;
                     }));
-                    // Puanlanmış sınavların kriterlerini dondur
                     ['donem1', 'donem2'].forEach(dk => ['sinav1', 'sinav2'].forEach(sk => {
                         if (!sec[dk]) sec[dk] = {};
                         if (!sec[dk][sk] && students.some(s => s.speakingExams?.[dk]?.[sk] && Object.values(s.speakingExams[dk][sk]).some(v => v != null && v !== ''))) {
@@ -1070,7 +1183,27 @@ function PerformancePanel({ user }) {
 
     const guardNav = useCallback((fn) => { if (isDirtyRef.current) setPendingNavigation(() => fn); else fn(); }, []);
 
-    // KONUŞMA KRİTERİ UYGULAMA (Yapılmış Sınavları Koruyarak)
+    // Sürükle-bırak ve kademeye göre otomatik sıralama işleyicileri
+    const handleReorderClasses = useCallback((fromIdx, toIdx) => {
+        if (isLocked) return;
+        setClasses(prev => {
+            const copy = [...prev];
+            const [moved] = copy.splice(fromIdx, 1);
+            copy.splice(toIdx, 0, moved);
+            return copy;
+        });
+    }, [isLocked]);
+
+    const handleAutoSortClasses = useCallback(() => {
+        if (isLocked) return;
+        setClasses(prev => sortClassesByGrade(prev));
+        showToast('⇅ Sınıflar kademeye göre sıralandı. Kalıcı olması için Kaydet\'e basın.');
+    }, [isLocked]);
+
+    const handleSelectClassTab = useCallback((id) => {
+        if (String(id) !== String(activeClass?.id)) guardNav(() => { setSearchTerm(''); setActiveClassId(id); });
+    }, [activeClass?.id, guardNav]);
+
     const handleApplySpeakingCriteria = (newItems, donemKey, sinavKey, scope, value) => {
         let appliedCount = 0, skippedNames = [];
         setClasses(prev => prev.map(cls => {
@@ -1153,7 +1286,6 @@ function PerformancePanel({ user }) {
     const calculateGrade = useCallback((scores) => calcGradeWithSettings(scores, tempSettings), [tempSettings]);
     const updateStudentScore = useCallback((studentId, type, delta = 1) => {
         if (!activeClass || isLocked) return;
-        if (delta > 0) setLastAction({ studentId, scoreType: type, classId: activeClass.id, semester: activeSemester });
         const dk = activeSemester === 1 ? 'donem1' : 'donem2';
         setClasses(prev => prev.map(c => String(c.id) !== String(activeClass.id) ? c : {
             ...c, students: c.students.map(s => {
@@ -1266,13 +1398,23 @@ function PerformancePanel({ user }) {
                     </div>
                 </div>
 
-                {activeView === 'textbook' && <TextbookTabView classes={classes} activeClass={activeClass} textbooks={tempSettings.textbooks} onSelectClass={id => String(id) !== String(activeClass?.id) && guardNav(() => setActiveClassId(id))} onUpdateBookProgress={handleUpdateBookProgress} onOpenBookManager={() => setIsBookManagerOpen(true)} isLocked={isLocked} />}
+                {activeView === 'textbook' && (
+                    <TextbookTabView
+                        classes={classes}
+                        activeClass={activeClass}
+                        textbooks={tempSettings.textbooks}
+                        onSelectClass={handleSelectClassTab}
+                        onReorderClasses={handleReorderClasses}
+                        onAutoSortClasses={handleAutoSortClasses}
+                        onUpdateBookProgress={handleUpdateBookProgress}
+                        onOpenBookManager={() => setIsBookManagerOpen(true)}
+                        isLocked={isLocked}
+                    />
+                )}
 
                 {activeView === 'speaking-exam' && (
                     <div className="fade-in">
-                        <div className="flex flex-wrap gap-2 border-b border-slate-700 pb-4 mb-5">
-                            {classes.map(c => <button key={c.id} onClick={() => String(c.id) !== String(activeClass?.id) && guardNav(() => setActiveClassId(c.id))} className={`py-2 px-4 rounded-lg text-sm ${String(activeClass?.id) === String(c.id) ? 'bg-blue-600 font-bold text-white' : 'bg-slate-700 text-slate-200'}`}>{c.name} ({c.students.length})</button>)}
-                        </div>
+                        <ClassTabBar classes={classes} activeClassId={activeClass?.id} onSelectClass={handleSelectClassTab} onReorderClasses={handleReorderClasses} onAutoSortClasses={handleAutoSortClasses} isLocked={isLocked} />
                         {activeClass && (
                             <div>
                                 <div className="flex flex-wrap justify-between items-center gap-3 border-b border-slate-700 pb-4 mb-4">
@@ -1308,7 +1450,7 @@ function PerformancePanel({ user }) {
 
                 {activeView === 'exams-701515' && (
                     <div className="fade-in">
-                        <div className="flex flex-wrap gap-2 border-b border-slate-700 pb-4 mb-5">{classes.map(c => <button key={c.id} onClick={() => String(c.id) !== String(activeClass?.id) && guardNav(() => setActiveClassId(c.id))} className={`py-2 px-4 rounded-lg text-sm ${String(activeClass?.id) === String(c.id) ? 'bg-blue-600 font-bold text-white' : 'bg-slate-700 text-slate-200'}`}>{c.name} ({c.students.length})</button>)}</div>
+                        <ClassTabBar classes={classes} activeClassId={activeClass?.id} onSelectClass={handleSelectClassTab} onReorderClasses={handleReorderClasses} onAutoSortClasses={handleAutoSortClasses} isLocked={isLocked} />
                         {activeClass && (
                             <div className="space-y-3">
                                 <div className="flex flex-wrap justify-between items-center gap-2">
@@ -1323,7 +1465,7 @@ function PerformancePanel({ user }) {
 
                 {activeView === 'assessments' && (
                     <div className="fade-in">
-                        <div className="flex flex-wrap gap-2 border-b border-slate-700 pb-4 mb-5">{classes.map(c => <button key={c.id} onClick={() => String(c.id) !== String(activeClass?.id) && guardNav(() => setActiveClassId(c.id))} className={`py-2 px-4 rounded-lg text-sm ${String(activeClass?.id) === String(c.id) ? 'bg-blue-600 font-bold text-white' : 'bg-slate-700 text-slate-200'}`}>{c.name} ({c.students.length})</button>)}</div>
+                        <ClassTabBar classes={classes} activeClassId={activeClass?.id} onSelectClass={handleSelectClassTab} onReorderClasses={handleReorderClasses} onAutoSortClasses={handleAutoSortClasses} isLocked={isLocked} />
                         {activeClass && (
                             <div className="space-y-3">
                                 <div className="flex flex-wrap justify-between items-center gap-2">
@@ -1353,14 +1495,17 @@ function PerformancePanel({ user }) {
                             <label className="flex items-center justify-center bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 px-4 rounded-lg cursor-pointer text-sm"><span>{isParsingPdf ? 'PDF Okunuyor...' : '📄 e-Okul PDF Yükle'}</span><input type="file" accept="application/pdf" onChange={e => handleEokulPdfUpload(e, null)} disabled={isParsingPdf || isLocked} className="hidden" /></label>
                             <div className="flex gap-2"><input type="text" value={newClassName} onChange={e => setNewClassName(e.target.value)} placeholder="Manuel Sınıf (9-F)" className="flex-grow p-2 bg-slate-700 rounded-lg text-sm" /><button onClick={() => { if (!newClassName.trim()) return; const n = newClassName.trim().toUpperCase(); const nc = { id: Date.now(), name: n, students: [], bookTitles: JSON.parse(JSON.stringify(newBookTitleStructure)), bookProgress: JSON.parse(JSON.stringify(newBookProgressStructure)), speakingCriteria: n.startsWith('9') ? NINTH_GRADE_SPEAKING_PRESET : DEFAULT_SPEAKING_PRESET, speakingExamCriteria: { donem1: {}, donem2: {} } }; setClasses(p => [...p, nc]); setActiveClassId(nc.id); setNewClassName(''); }} className="bg-blue-600 font-bold px-4 rounded-lg text-sm">Ekle</button></div>
                         </fieldset>
-                        <div className="flex flex-wrap gap-2 border-b border-slate-700 pb-4 mb-5">
-                            {classes.map(c => (
-                                <div key={c.id} className="relative">
-                                    <button onClick={() => String(c.id) !== String(activeClass?.id) && guardNav(() => setActiveClassId(c.id))} className={`py-2 px-4 rounded-lg text-sm ${String(activeClass?.id) === String(c.id) ? 'bg-blue-600 font-bold text-white' : 'bg-slate-700 text-slate-200'}`}>{c.name} ({c.students.length})</button>
-                                    {!isLocked && <button onClick={() => setClassToDelete(c)} className="absolute -top-1.5 -right-1.5 bg-red-500 text-white w-4 h-4 rounded-full text-[10px]">✕</button>}
-                                </div>
-                            ))}
-                        </div>
+
+                        <ClassTabBar
+                            classes={classes}
+                            activeClassId={activeClass?.id}
+                            onSelectClass={handleSelectClassTab}
+                            onDeleteClass={setClassToDelete}
+                            onReorderClasses={handleReorderClasses}
+                            onAutoSortClasses={handleAutoSortClasses}
+                            isLocked={isLocked}
+                        />
+
                         {activeClass && (
                             <div className="space-y-3">
                                 <div className="flex flex-wrap justify-between items-center gap-2">
