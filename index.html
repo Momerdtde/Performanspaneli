@@ -32,7 +32,7 @@
         input[type='number'] { -moz-appearance: textfield; }
     </style>
 </head>
-<body class="bg-slate-900 flex items-start justify-center min-h-screen p-2 sm:p-4">
+<body class="bg-slate-900 flex items-start justify-center min-h-screen p-1 sm:p-4">
 <div id="root" class="w-full max-w-7xl"></div>
 <script type="text/babel">
 const { useState, useEffect, Fragment, useCallback, memo, Component, useRef, useMemo } = React;
@@ -70,8 +70,8 @@ const db = firebase.firestore();
 const focusClasses = "focus:outline-none focus:ring-2 focus:ring-blue-500";
 
 const DEFAULT_TEXTBOOKS = [
-    { id: 'book_9', label: '9. Sınıf Ders Kitabı', gradePrefix: '9', path: 'kitaplar/9-sinif.pdf' },
-    { id: 'book_10', label: '10. Sınıf Ders Kitabı', gradePrefix: '10', path: 'kitaplar/10-sinif.pdf' },
+    { id: 'book_9', label: '9. Sınıf Ders Kitabı', gradePrefix: '9', path: 'kitaplar/9tde.pdf' },
+    { id: 'book_10', label: '10. Sınıf Ders Kitabı', gradePrefix: '10', path: 'kitaplar/10tde (1).pdf' },
     { id: 'book_11', label: '11. Sınıf Ders Kitabı', gradePrefix: '11', path: 'kitaplar/11-sinif.pdf' },
     { id: 'book_12', label: '12. Sınıf Ders Kitabı', gradePrefix: '12', path: 'kitaplar/12-sinif.pdf' }
 ];
@@ -134,38 +134,21 @@ const getClassGradeLevel = (clsName) => {
     return m ? m[1] : '';
 };
 
-// Her kademe için ayrı renk paleti (9: Mavi, 10: Yeşil, 11: Turuncu, 12: Mor)
 const getGradeColorClasses = (clsName, isActive) => {
     const g = getClassGradeLevel(clsName);
     const palettes = {
-        '9': {
-            active: 'bg-sky-600 border-sky-300 text-white font-bold shadow-lg ring-2 ring-sky-400/60',
-            inactive: 'bg-sky-950/70 border-sky-700/70 text-sky-200 hover:bg-sky-900/80'
-        },
-        '10': {
-            active: 'bg-emerald-600 border-emerald-300 text-white font-bold shadow-lg ring-2 ring-emerald-400/60',
-            inactive: 'bg-emerald-950/70 border-emerald-700/70 text-emerald-200 hover:bg-emerald-900/80'
-        },
-        '11': {
-            active: 'bg-amber-600 border-amber-300 text-white font-bold shadow-lg ring-2 ring-amber-400/60',
-            inactive: 'bg-amber-950/70 border-amber-700/70 text-amber-200 hover:bg-amber-900/80'
-        },
-        '12': {
-            active: 'bg-purple-600 border-purple-300 text-white font-bold shadow-lg ring-2 ring-purple-400/60',
-            inactive: 'bg-purple-950/70 border-purple-700/70 text-purple-200 hover:bg-purple-900/80'
-        }
+        '9': { active: 'bg-sky-600 border-sky-300 text-white font-bold shadow-lg ring-2 ring-sky-400/60', inactive: 'bg-sky-950/70 border-sky-700/70 text-sky-200 hover:bg-sky-900/80' },
+        '10': { active: 'bg-emerald-600 border-emerald-300 text-white font-bold shadow-lg ring-2 ring-emerald-400/60', inactive: 'bg-emerald-950/70 border-emerald-700/70 text-emerald-200 hover:bg-emerald-900/80' },
+        '11': { active: 'bg-amber-600 border-amber-300 text-white font-bold shadow-lg ring-2 ring-amber-400/60', inactive: 'bg-amber-950/70 border-amber-700/70 text-amber-200 hover:bg-amber-900/80' },
+        '12': { active: 'bg-purple-600 border-purple-300 text-white font-bold shadow-lg ring-2 ring-purple-400/60', inactive: 'bg-purple-950/70 border-purple-700/70 text-purple-200 hover:bg-purple-900/80' }
     };
-    const p = palettes[g] || {
-        active: 'bg-indigo-600 border-indigo-300 text-white font-bold shadow-lg ring-2 ring-indigo-400/60',
-        inactive: 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700'
-    };
+    const p = palettes[g] || { active: 'bg-indigo-600 border-indigo-300 text-white font-bold shadow-lg ring-2 ring-indigo-400/60', inactive: 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700' };
     return isActive ? p.active : p.inactive;
 };
 
 const sortClassesByGrade = (list) => {
     return [...(list || [])].sort((a, b) => {
-        const ga = parseInt(getClassGradeLevel(a.name), 10);
-        const gb = parseInt(getClassGradeLevel(b.name), 10);
+        const ga = parseInt(getClassGradeLevel(a.name), 10), gb = parseInt(getClassGradeLevel(b.name), 10);
         if (!isNaN(ga) && !isNaN(gb) && ga !== gb) return ga - gb;
         if (!isNaN(ga) && isNaN(gb)) return -1;
         if (isNaN(ga) && !isNaN(gb)) return 1;
@@ -173,39 +156,10 @@ const sortClassesByGrade = (list) => {
     });
 };
 
-// ORTAK SINIF SEKME ÇUBUĞU (Kademe Renkli + Sürükle-Bırak + Kademeye Göre Sıralama)
 const ClassTabBar = ({ classes, activeClassId, onSelectClass, onDeleteClass, onReorderClasses, onAutoSortClasses, isLocked, renderExtraBadge }) => {
     const [draggedIdx, setDraggedIdx] = useState(null);
     const [dragOverIdx, setDragOverIdx] = useState(null);
-
     if (!classes || classes.length === 0) return null;
-
-    const handleDragStart = (e, idx) => {
-        if (isLocked) return;
-        setDraggedIdx(idx);
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', String(idx));
-    };
-
-    const handleDragOver = (e, idx) => {
-        if (isLocked || draggedIdx === null) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        if (dragOverIdx !== idx) setDragOverIdx(idx);
-    };
-
-    const handleDrop = (e, targetIdx) => {
-        e.preventDefault();
-        if (isLocked || draggedIdx === null) return;
-        if (draggedIdx !== targetIdx) onReorderClasses(draggedIdx, targetIdx);
-        setDraggedIdx(null);
-        setDragOverIdx(null);
-    };
-
-    const handleDragEnd = () => {
-        setDraggedIdx(null);
-        setDragOverIdx(null);
-    };
 
     return (
         <div className="border-b border-slate-700 pb-4 mb-5 space-y-2.5">
@@ -218,53 +172,30 @@ const ClassTabBar = ({ classes, activeClassId, onSelectClass, onDeleteClass, onR
                     {!isLocked && classes.length > 1 && <span className="hidden sm:inline text-slate-500 ml-1">• Sürükleyip yer değiştirebilirsiniz</span>}
                 </div>
                 {classes.length > 1 && (
-                    <button
-                        type="button"
-                        disabled={isLocked}
-                        onClick={onAutoSortClasses}
-                        title="Sınıfları 9, 10, 11, 12 sırasına göre otomatik diz"
-                        className="text-xs bg-slate-700/90 hover:bg-slate-600 border border-slate-600 text-slate-200 font-semibold py-1 px-2.5 rounded-lg disabled:opacity-40 transition-colors"
-                    >
+                    <button type="button" disabled={isLocked} onClick={onAutoSortClasses} className="text-xs bg-slate-700/90 hover:bg-slate-600 border border-slate-600 text-slate-200 font-semibold py-1 px-2.5 rounded-lg disabled:opacity-40">
                         ⇅ Kademeye Göre Sırala
                     </button>
                 )}
             </div>
-
             <div className="flex flex-wrap gap-2">
                 {classes.map((c, idx) => {
                     const isActive = String(activeClassId) === String(c.id);
                     const colorCls = getGradeColorClasses(c.name, isActive);
-                    const isBeingDragged = draggedIdx === idx;
-                    const isDropTarget = dragOverIdx === idx && draggedIdx !== idx;
                     return (
-                        <div
-                            key={c.id}
-                            draggable={!isLocked}
-                            onDragStart={e => handleDragStart(e, idx)}
-                            onDragOver={e => handleDragOver(e, idx)}
-                            onDrop={e => handleDrop(e, idx)}
-                            onDragEnd={handleDragEnd}
-                            className={`relative transition-transform ${isBeingDragged ? 'opacity-40 scale-95' : ''} ${isDropTarget ? 'scale-105 ring-2 ring-white rounded-lg' : ''}`}
-                        >
-                            <button
-                                type="button"
-                                onClick={() => onSelectClass(c.id)}
-                                className={`py-2 px-3.5 rounded-lg text-sm border flex items-center gap-1.5 transition-all ${colorCls} ${!isLocked ? 'cursor-grab active:cursor-grabbing' : ''}`}
-                            >
+                        <div key={c.id} draggable={!isLocked}
+                            onDragStart={e => { if (isLocked) return; setDraggedIdx(idx); e.dataTransfer.effectAllowed = 'move'; }}
+                            onDragOver={e => { if (isLocked || draggedIdx === null) return; e.preventDefault(); if (dragOverIdx !== idx) setDragOverIdx(idx); }}
+                            onDrop={e => { e.preventDefault(); if (!isLocked && draggedIdx !== null && draggedIdx !== idx) onReorderClasses(draggedIdx, idx); setDraggedIdx(null); setDragOverIdx(null); }}
+                            onDragEnd={() => { setDraggedIdx(null); setDragOverIdx(null); }}
+                            className={`relative transition-transform ${draggedIdx === idx ? 'opacity-40 scale-95' : ''} ${dragOverIdx === idx && draggedIdx !== idx ? 'scale-105 ring-2 ring-white rounded-lg' : ''}`}>
+                            <button type="button" onClick={() => onSelectClass(c.id)} className={`py-2 px-3.5 rounded-lg text-sm border flex items-center gap-1.5 transition-all ${colorCls} ${!isLocked ? 'cursor-grab active:cursor-grabbing' : ''}`}>
                                 {!isLocked && <span className="text-[11px] opacity-55 select-none">⋮⋮</span>}
                                 <span>{c.name}</span>
                                 <span className="text-xs opacity-80">({c.students.length})</span>
                                 {renderExtraBadge && renderExtraBadge(c, isActive)}
                             </button>
                             {onDeleteClass && !isLocked && (
-                                <button
-                                    type="button"
-                                    onClick={e => { e.stopPropagation(); onDeleteClass(c); }}
-                                    className="absolute -top-1.5 -right-1.5 bg-red-500 hover:bg-red-600 text-white w-4 h-4 rounded-full text-[10px] flex items-center justify-center shadow"
-                                    title="Sınıfı Sil"
-                                >
-                                    ✕
-                                </button>
+                                <button type="button" onClick={e => { e.stopPropagation(); onDeleteClass(c); }} className="absolute -top-1.5 -right-1.5 bg-red-500 hover:bg-red-600 text-white w-4 h-4 rounded-full text-[10px] flex items-center justify-center shadow" title="Sınıfı Sil">✕</button>
                             )}
                         </div>
                     );
@@ -305,8 +236,7 @@ const calculateDynamicPerfScore = (assessment, items) => {
     if (!assessment || !Array.isArray(items) || items.length === 0) return null;
     let sum = 0, wTot = 0;
     items.forEach(it => {
-        const v = assessment[it.id];
-        const w = Number(it.weight) || 0;
+        const v = assessment[it.id], w = Number(it.weight) || 0;
         if (v !== null && v !== undefined && v !== '' && !isNaN(v) && w > 0) { sum += Number(v) * w; wTot += w; }
     });
     return wTot === 0 ? null : Math.round(sum / wTot);
@@ -390,8 +320,7 @@ const remapSpeakingExamsForTargetClass = (speakingExams, sourceCls, targetCls) =
     const remapped = JSON.parse(JSON.stringify(speakingExams));
     ['donem1', 'donem2'].forEach(dk => {
         ['sinav1', 'sinav2'].forEach(sk => {
-            const srcC = getExamSpeakingCriteria(sourceCls, dk, sk);
-            const tgtC = getExamSpeakingCriteria(targetCls, dk, sk);
+            const srcC = getExamSpeakingCriteria(sourceCls, dk, sk), tgtC = getExamSpeakingCriteria(targetCls, dk, sk);
             if (srcC.map(c => c.id).join('|') === tgtC.map(c => c.id).join('|')) return;
             const obj = remapped?.[dk]?.[sk];
             if (obj && Object.values(obj).some(v => v !== null && v !== undefined && v !== '')) {
@@ -419,12 +348,9 @@ const computePendingChanges = (savedClasses, draftClasses, savedSettings, draftS
     const savedMap = new Map((savedClasses || []).map(c => [String(c.id), c]));
     const draftMap = new Map((draftClasses || []).map(c => [String(c.id), c]));
 
-    // Sınıf sıralaması değişimini algıla
     const commonSavedOrder = (savedClasses || []).filter(c => draftMap.has(String(c.id))).map(c => String(c.id)).join(',');
     const commonDraftOrder = (draftClasses || []).filter(c => savedMap.has(String(c.id))).map(c => String(c.id)).join(',');
-    if (commonSavedOrder !== commonDraftOrder) {
-        changes.push('Sınıflar • Sınıf sıralaması güncellendi');
-    }
+    if (commonSavedOrder !== commonDraftOrder) changes.push('Sınıflar • Sınıf sıralaması güncellendi');
 
     const originMap = new Map();
     (savedClasses || []).forEach(sc => (sc.students || []).forEach(ss => originMap.set(String(ss.id), { classId: String(sc.id), className: sc.name })));
@@ -438,16 +364,13 @@ const computePendingChanges = (savedClasses, draftClasses, savedSettings, draftS
         const sc = savedMap.get(String(dc.id));
         if (!sc) { changes.push(`Yeni Sınıf Eklendi • ${dc.name}`); return; }
         if (JSON.stringify(sc.bookProgress || newBookProgressStructure) !== JSON.stringify(dc.bookProgress || newBookProgressStructure)) {
-            const bid = dc.bookProgress?.activeBookId;
-            const nb = dc.bookProgress?.books?.[bid];
-            const bObj = textbookList.find(b => b.id === bid);
+            const bid = dc.bookProgress?.activeBookId, nb = dc.bookProgress?.books?.[bid], bObj = textbookList.find(b => b.id === bid);
             changes.push(`${dc.name} • ${bObj ? bObj.label : 'Ders Kitabı'}: ${nb?.page ? `Sayfa ${nb.page}` : 'Güncellendi'}`);
         }
         if (JSON.stringify(sc.speakingExamCriteria || {}) !== JSON.stringify(dc.speakingExamCriteria || {}) || JSON.stringify(sc.speakingCriteria || []) !== JSON.stringify(dc.speakingCriteria || [])) {
             changes.push(`${dc.name} • Konuşma Sınavı kriterleri güncellendi`);
         }
-        const savedStMap = new Map((sc.students || []).map(s => [String(s.id), s]));
-        const draftStMap = new Map((dc.students || []).map(s => [String(s.id), s]));
+        const savedStMap = new Map((sc.students || []).map(s => [String(s.id), s])), draftStMap = new Map((dc.students || []).map(s => [String(s.id), s]));
         let added = 0, removed = 0;
         (sc.students || []).forEach(ss => { if (!draftStMap.has(String(ss.id)) && !transferredIds.has(String(ss.id))) removed++; });
         (dc.students || []).forEach(ds => {
@@ -596,10 +519,7 @@ const CriteriaManagerModal = ({ activeClass, allClasses, activeSemester, customT
     };
 
     const handleSelectTemplate = (tpl) => {
-        if (isCurrentExamGraded) {
-            setTemplateMsg('⚠️ Bu sınav puanlandığı için kriterleri değiştirilemez. Diğer sınavı seçebilirsiniz.');
-            return;
-        }
+        if (isCurrentExamGraded) { setTemplateMsg('⚠️ Bu sınav puanlandığı için kriterleri değiştirilemez.'); return; }
         setItems(JSON.parse(JSON.stringify(tpl.items)));
         setTemplateMsg(`"${tpl.name}" şablonu yüklendi.`);
         setTimeout(() => setTemplateMsg(''), 2500);
@@ -687,19 +607,13 @@ const CriteriaManagerModal = ({ activeClass, allClasses, activeSemester, customT
                     <div className="flex flex-wrap justify-between items-center gap-2">
                         <div className="flex flex-wrap gap-1.5">
                             {availableGrades.map(g => (
-                                <button key={g} type="button" onClick={() => onApplyCriteria(items, donemKey, targetExamKey, 'grade', g)} className="py-1.5 px-3 bg-indigo-600/80 hover:bg-indigo-600 text-white rounded-lg text-xs font-bold">
-                                    {g}'lara Uygula
-                                </button>
+                                <button key={g} type="button" onClick={() => onApplyCriteria(items, donemKey, targetExamKey, 'grade', g)} className="py-1.5 px-3 bg-indigo-600/80 hover:bg-indigo-600 text-white rounded-lg text-xs font-bold">{g}'lara Uygula</button>
                             ))}
-                            <button type="button" onClick={() => onApplyCriteria(items, donemKey, targetExamKey, 'all', null)} className="py-1.5 px-3 bg-purple-600/80 hover:bg-purple-600 text-white rounded-lg text-xs font-bold">
-                                Hepsine Uygula
-                            </button>
+                            <button type="button" onClick={() => onApplyCriteria(items, donemKey, targetExamKey, 'all', null)} className="py-1.5 px-3 bg-purple-600/80 hover:bg-purple-600 text-white rounded-lg text-xs font-bold">Hepsine Uygula</button>
                         </div>
                         <div className="flex gap-2">
                             <button type="button" onClick={onClose} className="py-2 px-4 bg-slate-600 text-white rounded-lg text-xs sm:text-sm">Kapat</button>
-                            <button type="button" disabled={isCurrentExamGraded} onClick={() => onApplyCriteria(items, donemKey, targetExamKey, 'single', activeClass.id)} className="py-2 px-4 bg-green-600 hover:bg-green-500 text-white rounded-lg font-bold text-xs sm:text-sm disabled:opacity-40">
-                                Sadece {activeClass.name}'e Uygula
-                            </button>
+                            <button type="button" disabled={isCurrentExamGraded} onClick={() => onApplyCriteria(items, donemKey, targetExamKey, 'single', activeClass.id)} className="py-2 px-4 bg-green-600 hover:bg-green-500 text-white rounded-lg font-bold text-xs sm:text-sm disabled:opacity-40">Sadece {activeClass.name}'e Uygula</button>
                         </div>
                     </div>
                 </div>
@@ -739,51 +653,131 @@ const TextbookManagerModal = ({ textbooks, onSave, onClose }) => {
     );
 };
 
+// MOBİL VE MASAÜSTÜ UYUMLU PDF GÖRÜNTÜLEYİCİ (Otomatik Ekrana Sığdırma + Kırpılmasız Kaydırma)
 const TextbookTabView = ({ classes, activeClass, textbooks, onSelectClass, onReorderClasses, onAutoSortClasses, onUpdateBookProgress, onOpenBookManager, isLocked }) => {
     const bookList = textbooks?.length ? textbooks : DEFAULT_TEXTBOOKS;
     const selectedBookId = resolveClassDefaultBookId(activeClass, bookList);
     const selectedBook = bookList.find(b => b.id === selectedBookId) || bookList[0];
     const savedBookmark = activeClass?.bookProgress?.books?.[selectedBook?.id] || null;
-    const [pdfDoc, setPdfDoc] = useState(null), [numPages, setNumPages] = useState(0), [currentPage, setCurrentPage] = useState(savedBookmark?.page || 1), [pageInput, setPageInput] = useState(String(savedBookmark?.page || 1)), [zoom, setZoom] = useState(1.15), [isLoadingDoc, setIsLoadingDoc] = useState(false), [docError, setDocError] = useState(''), [isMarkingLine, setIsMarkingLine] = useState(false), [hoverPercent, setHoverPercent] = useState(null);
-    const canvasRef = useRef(null), renderTaskRef = useRef(null);
 
-    useEffect(() => { const p = savedBookmark?.page || 1; setCurrentPage(p); setPageInput(String(p)); setIsMarkingLine(false); }, [activeClass?.id, selectedBook?.id]);
+    const [pdfDoc, setPdfDoc] = useState(null);
+    const [numPages, setNumPages] = useState(0);
+    const [currentPage, setCurrentPage] = useState(savedBookmark?.page || 1);
+    const [pageInput, setPageInput] = useState(String(savedBookmark?.page || 1));
+    const [zoom, setZoom] = useState(1); // 1 = Ekrana tam sığdır (%100)
+    const [containerWidth, setContainerWidth] = useState(0);
+    const [isLoadingDoc, setIsLoadingDoc] = useState(false);
+    const [docError, setDocError] = useState('');
+    const [isMarkingLine, setIsMarkingLine] = useState(false);
+    const [hoverPercent, setHoverPercent] = useState(null);
+
+    const viewerContainerRef = useRef(null);
+    const canvasRef = useRef(null);
+    const renderTaskRef = useRef(null);
+
+    useEffect(() => {
+        const p = savedBookmark?.page || 1;
+        setCurrentPage(p);
+        setPageInput(String(p));
+        setIsMarkingLine(false);
+    }, [activeClass?.id, selectedBook?.id]);
+
+    // Ekran genişliğini ölç (telefon döndürme ve pencere boyutu değişimine anında uyum sağlar)
+    useEffect(() => {
+        const measure = () => {
+            if (viewerContainerRef.current) {
+                const w = viewerContainerRef.current.clientWidth;
+                if (w > 0) setContainerWidth(w);
+            }
+        };
+        measure();
+        window.addEventListener('resize', measure);
+        let ro = null;
+        if (window.ResizeObserver && viewerContainerRef.current) {
+            ro = new ResizeObserver(measure);
+            ro.observe(viewerContainerRef.current);
+        }
+        return () => {
+            window.removeEventListener('resize', measure);
+            if (ro) ro.disconnect();
+        };
+    }, [isLoadingDoc, pdfDoc]);
 
     useEffect(() => {
         if (!selectedBook?.path) return;
-        let cancelled = false; setIsLoadingDoc(true); setDocError(''); setPdfDoc(null); setNumPages(0);
-        const task = window.pdfjsLib.getDocument(selectedBook.path);
+        let cancelled = false;
+        setIsLoadingDoc(true);
+        setDocError('');
+        setPdfDoc(null);
+        setNumPages(0);
+        const task = window.pdfjsLib.getDocument({
+            url: selectedBook.path,
+            cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/cmaps/',
+            cMapPacked: true
+        });
         task.promise.then(doc => {
             if (cancelled) return;
-            setPdfDoc(doc); setNumPages(doc.numPages);
-            setCurrentPage(prev => { const c = Math.max(1, Math.min(doc.numPages, prev || 1)); setPageInput(String(c)); return c; });
+            setNumPages(doc.numPages);
+            setCurrentPage(prev => {
+                const c = Math.max(1, Math.min(doc.numPages, prev || 1));
+                setPageInput(String(c));
+                return c;
+            });
+            setPdfDoc(doc);
             setIsLoadingDoc(false);
-        }).catch(() => { if (!cancelled) { setDocError(`"${selectedBook.path}" henüz GitHub'a yüklenmedi veya bulunamadı.`); setIsLoadingDoc(false); } });
+        }).catch(() => {
+            if (!cancelled) {
+                setDocError(`"${selectedBook.path}" henüz GitHub'a yüklenmedi veya bulunamadı.`);
+                setIsLoadingDoc(false);
+            }
+        });
         return () => { cancelled = true; try { task.destroy(); } catch (e) {} };
     }, [selectedBook?.id, selectedBook?.path]);
 
+    // Sayfayı cihazın mevcut genişliğine göre tam sığacak ve keskin görünecek şekilde çiz
     useEffect(() => {
-        if (!pdfDoc || !canvasRef.current) return;
+        if (isLoadingDoc || !pdfDoc || !canvasRef.current) return;
         let cancelled = false;
         if (renderTaskRef.current) try { renderTaskRef.current.cancel(); } catch (e) {}
+
         pdfDoc.getPage(currentPage).then(page => {
             if (cancelled || !canvasRef.current) return;
-            const vp = page.getViewport({ scale: zoom }), canvas = canvasRef.current, ctx = canvas.getContext('2d'), dpr = Math.min(window.devicePixelRatio || 1, 2);
-            canvas.width = Math.floor(vp.width * dpr); canvas.height = Math.floor(vp.height * dpr);
-            canvas.style.width = Math.floor(vp.width) + 'px'; canvas.style.height = Math.floor(vp.height) + 'px';
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            const rt = page.render({ canvasContext: ctx, viewport: vp }); renderTaskRef.current = rt;
+            const unscaledVp = page.getViewport({ scale: 1 });
+            const measuredW = viewerContainerRef.current ? viewerContainerRef.current.clientWidth : (containerWidth || window.innerWidth - 24);
+            const pad = window.innerWidth < 640 ? 12 : 32;
+            const availableW = Math.max(240, measuredW - pad);
+            // Masaüstünde aşırı büyümemesi için en fazla 900px, telefonda ekranın tamamı
+            const baseDisplayWidth = Math.min(availableW, 900);
+            const fitScale = baseDisplayWidth / unscaledVp.width;
+            const effectiveScale = fitScale * zoom;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+
+            const cssVp = page.getViewport({ scale: effectiveScale });
+            const renderVp = page.getViewport({ scale: effectiveScale * dpr });
+            const canvas = canvasRef.current;
+            const ctx = canvas.getContext('2d');
+
+            canvas.width = Math.floor(renderVp.width);
+            canvas.height = Math.floor(renderVp.height);
+            canvas.style.width = Math.floor(cssVp.width) + 'px';
+            canvas.style.height = Math.floor(cssVp.height) + 'px';
+
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const rt = page.render({ canvasContext: ctx, viewport: renderVp });
+            renderTaskRef.current = rt;
             rt.promise.catch(() => {});
         });
         return () => { cancelled = true; };
-    }, [pdfDoc, currentPage, zoom]);
+    }, [pdfDoc, currentPage, zoom, isLoadingDoc, containerWidth]);
 
     const goToPage = (p) => { const c = Math.max(1, Math.min(numPages || 9999, Number(p) || 1)); setCurrentPage(c); setPageInput(String(c)); };
     const isBookmarkOnPage = savedBookmark && Number(savedBookmark.page) === Number(currentPage);
 
     return (
-        <div className="fade-in space-y-4">
-            <div className="bg-slate-900/50 border border-slate-700 rounded-xl p-3.5">
+        <div className="fade-in space-y-3 sm:space-y-4">
+            <div className="bg-slate-900/50 border border-slate-700 rounded-xl p-3 sm:p-3.5">
                 <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
                     <span className="text-xs font-bold uppercase text-sky-400">Sınıflar & Kaldıkları Sayfalar</span>
                     <button type="button" disabled={isLocked} onClick={onOpenBookManager} className="text-xs bg-amber-600 hover:bg-amber-500 text-white font-bold py-1.5 px-3 rounded-lg disabled:opacity-40">📚 Kitapları Yönet ({bookList.length})</button>
@@ -801,17 +795,18 @@ const TextbookTabView = ({ classes, activeClass, textbooks, onSelectClass, onReo
                     }}
                 />
             </div>
+
             {activeClass && selectedBook && (
                 <Fragment>
-                    <div className="bg-slate-900/60 border border-slate-700 rounded-xl p-4 space-y-3">
-                        <div className="flex flex-wrap justify-between items-center gap-3">
+                    <div className="bg-slate-900/60 border border-slate-700 rounded-xl p-3 sm:p-4 space-y-3">
+                        <div className="flex flex-wrap justify-between items-center gap-2.5">
                             <div className="flex items-center gap-2 flex-wrap">
-                                <select value={selectedBook.id} onChange={e => onUpdateBookProgress(activeClass.id, e.target.value, undefined, true)} className={`p-2 bg-slate-800 border border-slate-600 rounded-lg text-sm font-semibold text-white ${focusClasses}`}>
+                                <select value={selectedBook.id} onChange={e => onUpdateBookProgress(activeClass.id, e.target.value, undefined, true)} className={`p-2 bg-slate-800 border border-slate-600 rounded-lg text-xs sm:text-sm font-semibold text-white ${focusClasses}`}>
                                     {bookList.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
                                 </select>
-                                {savedBookmark?.page && <button type="button" onClick={() => goToPage(savedBookmark.page)} className="text-xs bg-emerald-600/25 border border-emerald-500/50 text-emerald-300 font-bold py-2 px-3 rounded-lg">📍 Kaldığımız Yer (s.{savedBookmark.page})</button>}
+                                {savedBookmark?.page && <button type="button" onClick={() => goToPage(savedBookmark.page)} className="text-xs bg-emerald-600/25 border border-emerald-500/50 text-emerald-300 font-bold py-2 px-2.5 rounded-lg">📍 s.{savedBookmark.page}</button>}
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <div className="flex items-center bg-slate-800 border border-slate-700 rounded-lg p-1 gap-1">
                                     <button type="button" onClick={() => goToPage(currentPage - 1)} disabled={currentPage <= 1} className="px-2.5 py-1 bg-slate-700 rounded text-xs font-bold disabled:opacity-40">◀</button>
                                     <input type="number" value={pageInput} onChange={e => setPageInput(e.target.value)} onBlur={() => goToPage(pageInput)} onKeyDown={e => { if (e.key === 'Enter') { goToPage(pageInput); e.target.blur(); } }} className="w-12 text-center bg-slate-900 border border-slate-600 rounded py-1 text-xs font-bold text-amber-400" />
@@ -819,41 +814,60 @@ const TextbookTabView = ({ classes, activeClass, textbooks, onSelectClass, onReo
                                     <button type="button" onClick={() => goToPage(currentPage + 1)} disabled={numPages > 0 && currentPage >= numPages} className="px-2.5 py-1 bg-slate-700 rounded text-xs font-bold disabled:opacity-40">▶</button>
                                 </div>
                                 <div className="flex items-center bg-slate-800 border border-slate-700 rounded-lg p-1 gap-1">
-                                    <button type="button" onClick={() => setZoom(z => Math.max(0.6, +(z - 0.15).toFixed(2)))} className="px-2 py-1 bg-slate-700 rounded text-xs font-bold">−</button>
-                                    <span className="text-xs text-slate-300 w-10 text-center">%{Math.round(zoom * 100)}</span>
-                                    <button type="button" onClick={() => setZoom(z => Math.min(2.2, +(z + 0.15).toFixed(2)))} className="px-2 py-1 bg-slate-700 rounded text-xs font-bold">+</button>
+                                    <button type="button" onClick={() => setZoom(z => Math.max(0.75, +(z - 0.25).toFixed(2)))} className="px-2 py-1 bg-slate-700 rounded text-xs font-bold">−</button>
+                                    <button type="button" onClick={() => setZoom(1)} title="Ekrana tam sığdır" className="text-xs text-sky-300 hover:text-white px-1.5 font-semibold">%{Math.round(zoom * 100)}</button>
+                                    <button type="button" onClick={() => setZoom(z => Math.min(2.5, +(z + 0.25).toFixed(2)))} className="px-2 py-1 bg-slate-700 rounded text-xs font-bold">+</button>
                                 </div>
                             </div>
                         </div>
                         <div className="pt-3 border-t border-slate-800 flex flex-col lg:flex-row gap-2.5">
                             <div className="flex flex-wrap gap-2 shrink-0">
-                                <button type="button" disabled={isLocked || !pdfDoc} onClick={() => setIsMarkingLine(m => !m)} className={`py-2 px-3 rounded-lg font-bold text-xs disabled:opacity-40 ${isMarkingLine ? 'bg-pink-600 text-white ring-2 ring-pink-400' : 'bg-indigo-600 hover:bg-indigo-500 text-white'}`}>{isMarkingLine ? '🎯 Sayfada Satıra Tıklayın...' : '📍 Sayfada Satır İşaretle'}</button>
+                                <button type="button" disabled={isLocked || !pdfDoc} onClick={() => setIsMarkingLine(m => !m)} className={`py-2 px-3 rounded-lg font-bold text-xs disabled:opacity-40 ${isMarkingLine ? 'bg-pink-600 text-white ring-2 ring-pink-400' : 'bg-indigo-600 hover:bg-indigo-500 text-white'}`}>{isMarkingLine ? '🎯 Sayfada Satıra Dokunun...' : '📍 Sayfada Satır İşaretle'}</button>
                                 <button type="button" disabled={isLocked} onClick={() => onUpdateBookProgress(activeClass.id, selectedBook.id, { page: currentPage, yPercent: isBookmarkOnPage ? (savedBookmark?.yPercent ?? null) : null, note: savedBookmark?.note || '', updatedAt: new Date().toLocaleDateString('tr-TR') })} className="py-2 px-3 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg font-semibold text-xs disabled:opacity-40">Sayfa {currentPage}'i İşaretle</button>
                                 {savedBookmark && <button type="button" disabled={isLocked} onClick={() => onUpdateBookProgress(activeClass.id, selectedBook.id, null)} className="py-2 px-3 bg-red-600/20 text-red-300 border border-red-500/40 rounded-lg text-xs font-semibold disabled:opacity-40">Ayracı Sil</button>}
                             </div>
                             <input type="text" disabled={isLocked} value={savedBookmark?.note || ''} onChange={e => onUpdateBookProgress(activeClass.id, selectedBook.id, { page: savedBookmark?.page || currentPage, yPercent: savedBookmark?.yPercent ?? null, note: e.target.value, updatedAt: new Date().toLocaleDateString('tr-TR') })} placeholder={`${activeClass.name} için kısa ders notu...`} className={`flex-grow p-2 bg-slate-800 border border-slate-600 rounded-lg text-sm text-white disabled:opacity-60 ${focusClasses}`} />
                         </div>
                     </div>
-                    <div className="bg-slate-950/70 border border-slate-700 rounded-xl p-4 overflow-auto flex flex-col items-center min-h-[480px]">
-                        {isLoadingDoc && <div className="my-auto text-blue-400 font-bold py-12">Kitap Yükleniyor...</div>}
-                        {!isLoadingDoc && docError && <div className="my-auto text-center max-w-md bg-slate-900 border border-amber-500/40 rounded-xl p-5"><p className="text-amber-300 font-bold text-sm mb-2">{docError}</p><p className="text-xs text-slate-400">GitHub deponuzda <code>{selectedBook.path}</code> dosyasını yüklediğinizde burada otomatik açılır.</p></div>}
+
+                    {/* Block + overflow-auto + içerde fit-content mx-auto: sol/sağ kırpılmadan tam kaydırma */}
+                    <div ref={viewerContainerRef} className="bg-slate-950/70 border border-slate-700 rounded-xl p-1.5 sm:p-4 overflow-auto min-h-[420px] sm:min-h-[520px] w-full">
+                        {isLoadingDoc && <div className="text-center text-blue-400 font-bold py-20">Kitap Yükleniyor...</div>}
+                        {!isLoadingDoc && docError && (
+                            <div className="mx-auto my-12 text-center max-w-md bg-slate-900 border border-amber-500/40 rounded-xl p-5">
+                                <p className="text-amber-300 font-bold text-sm mb-2">{docError}</p>
+                                <p className="text-xs text-slate-400">GitHub deponuzda <code>{selectedBook.path}</code> dosyasını yüklediğinizde burada otomatik açılır.</p>
+                            </div>
+                        )}
                         {!isLoadingDoc && pdfDoc && (
-                            <div className={`relative inline-block shadow-2xl rounded overflow-hidden select-none ${isMarkingLine ? 'cursor-crosshair ring-2 ring-pink-500' : ''}`}
+                            <div
+                                style={{ width: 'fit-content', margin: '0 auto' }}
+                                className={`relative shadow-2xl rounded overflow-hidden select-none ${isMarkingLine ? 'cursor-crosshair ring-2 ring-pink-500' : ''}`}
                                 onClick={e => {
                                     if (!isMarkingLine || isLocked) return;
                                     const r = e.currentTarget.getBoundingClientRect();
                                     const yP = Math.max(2, Math.min(98, Math.round(((e.clientY - r.top) / r.height) * 100)));
                                     onUpdateBookProgress(activeClass.id, selectedBook.id, { page: currentPage, yPercent: yP, note: savedBookmark?.note || '', updatedAt: new Date().toLocaleDateString('tr-TR') });
-                                    setIsMarkingLine(false); setHoverPercent(null);
+                                    setIsMarkingLine(false);
+                                    setHoverPercent(null);
                                 }}
-                                onMouseMove={e => { if (!isMarkingLine) return; const r = e.currentTarget.getBoundingClientRect(); setHoverPercent(Math.max(2, Math.min(98, Math.round(((e.clientY - r.top) / r.height) * 100)))); }}
-                                onMouseLeave={() => setHoverPercent(null)}>
+                                onMouseMove={e => {
+                                    if (!isMarkingLine) return;
+                                    const r = e.currentTarget.getBoundingClientRect();
+                                    setHoverPercent(Math.max(2, Math.min(98, Math.round(((e.clientY - r.top) / r.height) * 100))));
+                                }}
+                                onMouseLeave={() => setHoverPercent(null)}
+                            >
                                 <canvas ref={canvasRef} className="block bg-white" />
-                                {isMarkingLine && hoverPercent !== null && <div style={{ top: `${hoverPercent}%` }} className="absolute left-0 right-0 pointer-events-none border-t-2 border-dashed border-pink-500 z-20"><span className="absolute right-2 -top-6 bg-pink-600 text-white text-[11px] font-bold px-2 py-0.5 rounded">Burayı İşaretle</span></div>}
+                                {isMarkingLine && hoverPercent !== null && (
+                                    <div style={{ top: `${hoverPercent}%` }} className="absolute left-0 right-0 pointer-events-none border-t-2 border-dashed border-pink-500 z-20">
+                                        <span className="absolute right-2 -top-6 bg-pink-600 text-white text-[11px] font-bold px-2 py-0.5 rounded">Burayı İşaretle</span>
+                                    </div>
+                                )}
                                 {isBookmarkOnPage && savedBookmark.yPercent != null && (
                                     <div style={{ top: `${savedBookmark.yPercent}%` }} className="absolute left-0 right-0 pointer-events-none z-10">
                                         <div className="w-full h-[3px] bg-gradient-to-r from-rose-500 via-pink-500 to-fuchsia-500 shadow-[0_0_10px_rgba(244,63,94,0.9)]"></div>
-                                        <div className="absolute left-2 -top-7 bg-rose-600/95 text-white text-xs font-bold px-2.5 py-1 rounded-md shadow border border-rose-300/60">📍 {activeClass.name} Burada Kaldı</div>
+                                        <div className="absolute left-2 -top-7 bg-rose-600/95 text-white text-[11px] sm:text-xs font-bold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md shadow border border-rose-300/60 whitespace-nowrap">📍 {activeClass.name} Burada Kaldı</div>
                                     </div>
                                 )}
                             </div>
@@ -1183,15 +1197,9 @@ function PerformancePanel({ user }) {
 
     const guardNav = useCallback((fn) => { if (isDirtyRef.current) setPendingNavigation(() => fn); else fn(); }, []);
 
-    // Sürükle-bırak ve kademeye göre otomatik sıralama işleyicileri
     const handleReorderClasses = useCallback((fromIdx, toIdx) => {
         if (isLocked) return;
-        setClasses(prev => {
-            const copy = [...prev];
-            const [moved] = copy.splice(fromIdx, 1);
-            copy.splice(toIdx, 0, moved);
-            return copy;
-        });
+        setClasses(prev => { const copy = [...prev]; const [moved] = copy.splice(fromIdx, 1); copy.splice(toIdx, 0, moved); return copy; });
     }, [isLocked]);
 
     const handleAutoSortClasses = useCallback(() => {
@@ -1379,11 +1387,11 @@ function PerformancePanel({ user }) {
 
     return (
         <Fragment>
-            <div className="w-full bg-slate-800/60 backdrop-blur-sm border border-slate-700 rounded-2xl shadow-2xl p-4 sm:p-6 text-white pb-28">
+            <div className="w-full bg-slate-800/60 backdrop-blur-sm border border-slate-700 rounded-2xl shadow-2xl p-2.5 sm:p-6 text-white pb-28">
                 <div className="mb-5 flex flex-col sm:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-700 pb-4">
                     <div>
                         <div className="flex items-center gap-2.5 flex-wrap">
-                            <h1 className="cool-title text-3xl font-bold">Performans Paneli</h1>
+                            <h1 className="cool-title text-2xl sm:text-3xl font-bold">Performans Paneli</h1>
                             {saveToastMsg && <span className="text-xs bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 px-2.5 py-1 rounded-full font-semibold fade-in">{saveToastMsg}</span>}
                         </div>
                         {tempSettings.teacherName && <div className="mt-1 text-slate-400 text-xs">{tempSettings.teacherName} | {tempSettings.branchName} | {tempSettings.schoolName}</div>}
