@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Performans Paneli</title>
-    <meta name="theme-color" content="#09090b">
+    <meta name="theme-color" content="#0f1f40">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Performans">
@@ -29,26 +29,27 @@
     <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-        html, body { background-color: #09090b; color: #f4f4f5; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-tap-highlight-color: transparent; }
+        html, body { background-color: #161c28; color: #f1f5f9; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-tap-highlight-color: transparent; }
         .tabular { font-variant-numeric: tabular-nums; }
+        .neon-pink { color: #ff4fd8; text-shadow: 0 0 12px rgba(255, 79, 216, 0.5), 0 0 2px rgba(255, 79, 216, 0.35); }
         .fade-in { animation: fadeIn 0.18s ease-out; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
         input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
         input[type='number'] { -moz-appearance: textfield; }
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 999px; }
-        ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.22); }
+        ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.28); border-radius: 999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(148,163,184,0.45); }
         .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
     </style>
 </head>
-<body class="min-h-screen antialiased selection:bg-blue-500/30">
+<body class="min-h-screen antialiased selection:bg-pink-500/30">
 <div id="root"></div>
 
 <script type="text/babel">
 const { useState, useEffect, Fragment, useCallback, memo, Component, useRef, useMemo } = React;
 
-// --- KLAS DOKUNSAL KLİK SES MOTORU (Web Audio API) ---
+// --- KLAS DOKUNSAL KLİK SES MOTORU ---
 const SoundEngine = (() => {
     let ctx = null;
     const getCtx = () => {
@@ -59,20 +60,15 @@ const SoundEngine = (() => {
         if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
         return ctx;
     };
-
     const play = (type = 'click') => {
         if (window.__PP_SOUND_ENABLED === false) return;
         const c = getCtx();
         if (!c) return;
         const now = c.currentTime;
-
         if (type === 'save') {
-            // İnce, zarif iki notalı onay tınısı
             [880, 1174.66].forEach((freq, idx) => {
-                const osc = c.createOscillator();
-                const gain = c.createGain();
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(freq, now + idx * 0.055);
+                const osc = c.createOscillator(), gain = c.createGain();
+                osc.type = 'sine'; osc.frequency.setValueAtTime(freq, now + idx * 0.055);
                 gain.gain.setValueAtTime(0.0001, now + idx * 0.055);
                 gain.gain.exponentialRampToValueAtTime(0.055, now + idx * 0.055 + 0.008);
                 gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.055 + 0.14);
@@ -81,36 +77,21 @@ const SoundEngine = (() => {
             });
             return;
         }
-
-        // Apple / Linear tarzı tok, kısa mekanik tık sesi
         const startFreq = type === 'plus' ? 1250 : (type === 'minus' ? 680 : 980);
         const endFreq = type === 'plus' ? 480 : (type === 'minus' ? 240 : 340);
-        const vol = type === 'click' ? 0.055 : 0.07;
-
-        const osc = c.createOscillator();
-        const filter = c.createBiquadFilter();
-        const gain = c.createGain();
-
+        const osc = c.createOscillator(), filter = c.createBiquadFilter(), gain = c.createGain();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(startFreq, now);
         osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.022);
-
         filter.type = 'bandpass';
         filter.frequency.setValueAtTime(type === 'minus' ? 900 : 1600, now);
         filter.Q.setValueAtTime(1.2, now);
-
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(vol, now + 0.002);
+        gain.gain.linearRampToValueAtTime(type === 'click' ? 0.055 : 0.07, now + 0.002);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.026);
-
-        osc.connect(filter);
-        filter.connect(gain);
-        gain.connect(c.destination);
-
-        osc.start(now);
-        osc.stop(now + 0.03);
+        osc.connect(filter); filter.connect(gain); gain.connect(c.destination);
+        osc.start(now); osc.stop(now + 0.03);
     };
-
     return { play };
 })();
 
@@ -120,9 +101,9 @@ class ErrorBoundary extends Component {
     render() {
         if (this.state.hasError) {
             return (
-                <div className="bg-[#111116] border border-red-500/40 text-zinc-100 p-6 rounded-2xl max-w-md mx-auto mt-16">
-                    <h2 className="text-lg font-semibold text-red-400 mb-2">Uygulama Hatası</h2>
-                    <p className="text-sm text-zinc-400 mb-4">{String(this.state.error)}</p>
+                <div className="bg-[#1e293b] border border-rose-500/50 text-slate-100 p-6 rounded-2xl max-w-md mx-auto mt-16">
+                    <h2 className="text-lg font-semibold text-rose-400 mb-2">Uygulama Hatası</h2>
+                    <p className="text-sm text-slate-300 mb-4">{String(this.state.error)}</p>
                     <button onClick={() => window.location.reload()} className="bg-blue-600 px-4 py-2 rounded-lg font-medium text-sm">Sayfayı Yenile</button>
                 </div>
             );
@@ -144,7 +125,8 @@ if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 const db = firebase.firestore();
 
-const inputCls = "bg-[#141419] border border-white/[0.09] rounded-lg text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-blue-500/60 focus:ring-1 focus:ring-blue-500/40 transition-colors";
+// Belirgin, yüksek kontrastlı kutucuk stili
+const inputCls = "bg-[#0f172a] border border-slate-500/65 rounded-lg text-slate-100 placeholder-slate-400 focus:outline-none focus:border-pink-400 focus:ring-2 focus:ring-pink-500/30 transition-colors";
 
 const DEFAULT_TEXTBOOKS = [
     { id: 'book_9', label: '9. Sınıf Ders Kitabı', gradePrefix: '9', path: 'kitaplar/9tde.pdf' },
@@ -231,9 +213,9 @@ const newSpeakingExamStructure = { donem1: { sinav1: null, sinav2: null }, donem
 const newWrittenListeningStructure = { donem1: { sinav1: { yazili: null, dinleme: null }, sinav2: { yazili: null, dinleme: null } }, donem2: { sinav1: { yazili: null, dinleme: null }, sinav2: { yazili: null, dinleme: null } } };
 const newBookProgressStructure = { activeBookId: '', books: {} };
 
-// --- İKONLAR (Minimal Outline SVG) ---
+// --- İKONLAR ---
 const Icon = ({ name, size = 16, className = '' }) => {
-    const p = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', className };
+    const p = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', className };
     switch (name) {
         case 'users': return <svg {...p}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
         case 'file': return <svg {...p}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>;
@@ -259,19 +241,13 @@ const Icon = ({ name, size = 16, className = '' }) => {
     }
 };
 
-// YUVARLAK LOGO ROZETİ (Pp.png)
 const BrandLogo = ({ size = 'md' }) => {
     const [imgErr, setImgErr] = useState(false);
     const dim = size === 'sm' ? 'w-8 h-8' : (size === 'lg' ? 'w-16 h-16' : 'w-10 h-10');
     return (
-        <div className={`${dim} rounded-full bg-white overflow-hidden ring-1 ring-white/25 shadow-md flex items-center justify-center shrink-0`}>
+        <div className={`${dim} rounded-full bg-white overflow-hidden ring-2 ring-sky-300/40 shadow-md flex items-center justify-center shrink-0`}>
             {!imgErr ? (
-                <img
-                    src="Pp.png"
-                    alt="Performans Paneli"
-                    onError={() => setImgErr(true)}
-                    className="w-full h-full object-contain scale-[1.55] select-none pointer-events-none"
-                />
+                <img src="Pp.png" alt="Performans Paneli" onError={() => setImgErr(true)} className="w-full h-full object-contain scale-[1.55] select-none pointer-events-none" />
             ) : (
                 <span className="text-blue-900 font-bold text-xs tracking-tight">PP</span>
             )}
@@ -288,16 +264,16 @@ const getGradeDotColor = (clsName) => {
     if (g === '10') return 'bg-emerald-400';
     if (g === '11') return 'bg-amber-400';
     if (g === '12') return 'bg-purple-400';
-    return 'bg-zinc-400';
+    return 'bg-slate-400';
 };
 
-const getGradeActiveBorder = (clsName) => {
+const getGradeActivePill = (clsName) => {
     const g = getClassGradeLevel(clsName);
-    if (g === '9') return 'bg-sky-500/15 border-sky-400/60 text-white shadow-[0_0_16px_rgba(56,189,248,0.18)]';
-    if (g === '10') return 'bg-emerald-500/15 border-emerald-400/60 text-white shadow-[0_0_16px_rgba(52,211,153,0.18)]';
-    if (g === '11') return 'bg-amber-500/15 border-amber-400/60 text-white shadow-[0_0_16px_rgba(251,191,36,0.18)]';
-    if (g === '12') return 'bg-purple-500/15 border-purple-400/60 text-white shadow-[0_0_16px_rgba(192,132,252,0.18)]';
-    return 'bg-blue-500/15 border-blue-400/60 text-white';
+    if (g === '9') return 'bg-sky-600/30 border-sky-400 text-white shadow-[0_0_14px_rgba(56,189,248,0.28)]';
+    if (g === '10') return 'bg-emerald-600/30 border-emerald-400 text-white shadow-[0_0_14px_rgba(52,211,153,0.28)]';
+    if (g === '11') return 'bg-amber-600/30 border-amber-400 text-white shadow-[0_0_14px_rgba(251,191,36,0.28)]';
+    if (g === '12') return 'bg-purple-600/30 border-purple-400 text-white shadow-[0_0_14px_rgba(192,132,252,0.28)]';
+    return 'bg-blue-600/30 border-blue-400 text-white';
 };
 
 const sortClassesByGrade = (list) => [...(list || [])].sort((a, b) => {
@@ -398,6 +374,27 @@ const distributeSpeakingScoreToCriteria = (targetTotalScore, criteriaList) => {
     const res = {}; items.forEach(it => { res[it.id] = it.val; }); return res;
 };
 
+const distributeCriteriaObj = (totalScore, criteria) => {
+    let distributed = {}, currentTotal = 0;
+    const arr = Object.entries(criteria).map(([key, { max }]) => {
+        const raw = (totalScore / 100) * max, rounded = Math.round(raw);
+        currentTotal += rounded;
+        return { key, max, rounded, diff: rounded - raw };
+    });
+    let diff = totalScore - currentTotal;
+    arr.sort((a, b) => a.diff - b.diff);
+    let guard = 0;
+    while (diff !== 0 && guard++ < 50) {
+        for (const it of arr) {
+            if (diff === 0) break;
+            if (diff > 0 && it.max > it.rounded) { it.rounded++; diff--; }
+            else if (diff < 0 && it.rounded > 0) { it.rounded--; diff++; }
+        }
+    }
+    arr.forEach(it => { distributed[it.key] = it.rounded; });
+    return distributed;
+};
+
 const remapSpeakingExamsForTargetClass = (speakingExams, srcCls, tgtCls) => {
     if (!speakingExams) return JSON.parse(JSON.stringify(newSpeakingExamStructure));
     const rem = JSON.parse(JSON.stringify(speakingExams));
@@ -444,6 +441,7 @@ const computePendingChanges = (savedClasses, draftClasses, savedSettings, draftS
             const bid = dc.bookProgress?.activeBookId, nb = dc.bookProgress?.books?.[bid], bo = tbList.find(b => b.id === bid);
             ch.push(`${dc.name} • ${bo ? bo.label : 'Ders Kitabı'}: ${nb?.page ? `Sayfa ${nb.page}` : 'Güncellendi'}`);
         }
+        if (JSON.stringify(sc.bookTitles || newBookTitleStructure) !== JSON.stringify(dc.bookTitles || newBookTitleStructure)) ch.push(`${dc.name} • Kitap başlıkları güncellendi`);
         if (JSON.stringify(sc.speakingExamCriteria || {}) !== JSON.stringify(dc.speakingExamCriteria || {})) ch.push(`${dc.name} • Konuşma kriterleri güncellendi`);
         const sSt = new Map((sc.students || []).map(s => [String(s.id), s])), dSt = new Map((dc.students || []).map(s => [String(s.id), s]));
         let add = 0, rem = 0;
@@ -485,12 +483,12 @@ const computePendingChanges = (savedClasses, draftClasses, savedSettings, draftS
     return ch;
 };
 
-// --- MİNİMALİST SINIF SEKME ÇUBUĞU (Nokta Renkli + Sürükle-Bırak + Sırala) ---
+// --- SINIF SEKME ÇUBUĞU (Kademe Noktalı + Sürükle-Bırak + Sırala) ---
 const ClassPillBar = ({ classes, activeClassId, onSelectClass, onReorderClasses, onAutoSortClasses, isLocked, renderExtraBadge }) => {
     const [dragIdx, setDragIdx] = useState(null), [overIdx, setOverIdx] = useState(null);
     if (!classes?.length) return null;
     return (
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5">
             <div className="flex flex-wrap items-center gap-1.5">
                 {classes.map((c, idx) => {
                     const active = String(activeClassId) === String(c.id);
@@ -502,10 +500,10 @@ const ClassPillBar = ({ classes, activeClassId, onSelectClass, onReorderClasses,
                             onDragEnd={() => { setDragIdx(null); setOverIdx(null); }}
                             className={`transition-transform ${dragIdx === idx ? 'opacity-40 scale-95' : ''} ${overIdx === idx && dragIdx !== idx ? 'scale-105' : ''}`}>
                             <button type="button" onClick={() => onSelectClass(c.id)}
-                                className={`px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium border flex items-center gap-2 transition-all ${active ? getGradeActiveBorder(c.name) : 'bg-[#121217] border-white/[0.08] text-zinc-400 hover:text-zinc-100 hover:border-white/[0.18]'} ${!isLocked ? 'cursor-grab active:cursor-grabbing' : ''}`}>
-                                <span className={`w-2 h-2 rounded-full shrink-0 ${getGradeDotColor(c.name)}`}></span>
+                                className={`px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium border flex items-center gap-2 transition-all ${active ? getGradeActivePill(c.name) : 'bg-[#1e293b] border-slate-600/80 text-slate-300 hover:text-white hover:border-slate-400'} ${!isLocked ? 'cursor-grab active:cursor-grabbing' : ''}`}>
+                                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${getGradeDotColor(c.name)}`}></span>
                                 <span>{c.name}</span>
-                                <span className="text-[11px] opacity-55 tabular">{c.students.length}</span>
+                                <span className="text-[11px] opacity-70 tabular">({c.students.length})</span>
                                 {renderExtraBadge && renderExtraBadge(c, active)}
                             </button>
                         </div>
@@ -514,7 +512,7 @@ const ClassPillBar = ({ classes, activeClassId, onSelectClass, onReorderClasses,
             </div>
             {classes.length > 1 && (
                 <button type="button" disabled={isLocked} onClick={onAutoSortClasses} title="Sınıfları kademeye göre sırala (9, 10, 11, 12)"
-                    className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#121217] border border-white/[0.08] text-zinc-400 hover:text-zinc-100 hover:border-white/[0.18] flex items-center gap-1.5 disabled:opacity-40">
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#1e293b] border border-slate-600 text-slate-200 hover:bg-slate-700 flex items-center gap-1.5 disabled:opacity-40">
                     <Icon name="sort" size={14} /><span>Sırala</span>
                 </button>
             )}
@@ -522,57 +520,82 @@ const ClassPillBar = ({ classes, activeClassId, onSelectClass, onReorderClasses,
     );
 };
 
-// --- KOMPAKT ARTI/EKSİ STEPPER PİLL ---
-const StepperPill = memo(({ value, accent, disabled, onInc, onDec, onManual, label }) => (
-    <div className="inline-flex items-center bg-[#141419] border border-white/[0.08] rounded-lg px-1 py-0.5 gap-0.5" title={label}>
+// --- HER LİSTEDE ÜST ARAÇ ÇUBUĞU (Öğrenci Arama + Üst Rapor Butonları) ---
+const ListActionBar = ({ searchTerm, onSearchChange, totalCount, filteredCount, rightActions }) => (
+    <div className="bg-[#1e293b]/90 border border-slate-600/70 rounded-xl p-2.5 sm:p-3 mb-3.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5 shadow-md">
+        <div className="flex items-center gap-2 flex-1 max-w-md">
+            <div className="relative flex-1">
+                <Icon name="search" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={e => onSearchChange(e.target.value)}
+                    placeholder="Öğrenci adı veya numara ara..."
+                    className={`w-full pl-9 pr-8 py-2 text-xs sm:text-sm ${inputCls}`}
+                />
+                {searchTerm && (
+                    <button type="button" onClick={() => onSearchChange('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs font-bold">✕</button>
+                )}
+            </div>
+            <span className="text-xs text-slate-400 tabular shrink-0 hidden sm:inline">
+                {searchTerm ? `${filteredCount} / ${totalCount}` : `${totalCount} öğrenci`}
+            </span>
+        </div>
+        {rightActions && <div className="flex flex-wrap items-center gap-2">{rightActions}</div>}
+    </div>
+);
+
+// --- KOMPAKT BELİRGİN STEPPER KUTUSU ---
+const StepperPill = memo(({ value, accent, borderAccent, disabled, onInc, onDec, onManual, label }) => (
+    <div className={`inline-flex items-center bg-[#0f172a] border ${borderAccent || 'border-slate-500/70'} rounded-lg px-1 py-0.5 gap-0.5 shadow-inner`} title={label}>
         <button type="button" disabled={disabled} data-sound="minus" onClick={onDec}
-            className="w-6 h-6 rounded-md flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] text-sm font-medium disabled:opacity-30 transition-colors">−</button>
+            className="w-6 h-6 rounded-md flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 text-sm font-bold disabled:opacity-30 transition-colors">−</button>
         <input type="number" disabled={disabled} value={value} onChange={e => onManual(e.target.value)}
-            className={`w-7 text-center bg-transparent text-xs sm:text-sm font-semibold tabular focus:outline-none ${accent}`} />
+            className={`w-7 text-center bg-transparent text-xs sm:text-sm font-bold tabular focus:outline-none ${accent}`} />
         <button type="button" disabled={disabled} data-sound="plus" onClick={onInc}
-            className={`w-6 h-6 rounded-md flex items-center justify-center hover:bg-white/[0.08] text-sm font-semibold disabled:opacity-30 transition-colors ${accent}`}>+</button>
+            className={`w-6 h-6 rounded-md flex items-center justify-center hover:bg-slate-700 text-sm font-bold disabled:opacity-30 transition-colors ${accent}`}>+</button>
     </div>
 ));
 
-// --- ÖĞRENCİ SATIRI (Klas Minimalist Tablo) ---
+// --- ÖĞRENCİ SATIRI ---
 const StudentTableRow = memo(({ student, scores, onUpdateScore, onManualChange, onDelete, onOpenNotes, onOpenEdit, onOpenTransfer, calculateGrade, isLocked }) => {
     const grade = calculateGrade(scores);
     return (
-        <div className="group border-b border-white/[0.06] last:border-b-0 px-3 sm:px-5 py-3 hover:bg-white/[0.025] transition-colors flex flex-col lg:grid lg:grid-cols-12 lg:items-center gap-2.5 lg:gap-3">
+        <div className="group border-b border-slate-700/75 last:border-b-0 odd:bg-[#1e2636] even:bg-[#232d40]/75 hover:bg-[#28354d] px-3 sm:px-5 py-3 transition-colors flex flex-col lg:grid lg:grid-cols-12 lg:items-center gap-2.5 lg:gap-3">
             <div className="lg:col-span-4 flex items-center justify-between gap-2 min-w-0">
-                <div className="flex items-center gap-3 min-w-0">
-                    <span className="text-xs font-medium text-zinc-500 tabular w-9 shrink-0">{student.schoolNumber || '—'}</span>
-                    <span className="text-sm font-medium text-zinc-100 truncate">{student.name}</span>
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="text-xs font-semibold text-amber-300/90 tabular w-10 shrink-0">{student.schoolNumber || '—'}</span>
+                    <span className="text-sm font-medium text-slate-100 truncate">{student.name}</span>
                 </div>
-                <div className="flex items-center gap-1 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity shrink-0">
-                    <button type="button" disabled={isLocked} onClick={() => onOpenEdit(student)} title="Düzenle" className="p-1.5 rounded-md text-zinc-500 hover:text-blue-400 hover:bg-blue-500/10 disabled:opacity-30"><Icon name="edit" size={13} /></button>
-                    <button type="button" disabled={isLocked} onClick={() => onOpenTransfer(student)} title="Sınıf Transferi" className="p-1.5 rounded-md text-zinc-500 hover:text-purple-400 hover:bg-purple-500/10 disabled:opacity-30"><Icon name="transfer" size={13} /></button>
-                    <button type="button" disabled={isLocked} onClick={() => onDelete(student)} title="Sil" className="p-1.5 rounded-md text-zinc-500 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-30"><Icon name="trash" size={13} /></button>
+                <div className="flex items-center gap-1 lg:opacity-60 lg:group-hover:opacity-100 transition-opacity shrink-0">
+                    <button type="button" disabled={isLocked} onClick={() => onOpenEdit(student)} title="Düzenle" className="p-1.5 rounded-md text-slate-300 hover:text-sky-300 hover:bg-sky-500/15 disabled:opacity-30"><Icon name="edit" size={13} /></button>
+                    <button type="button" disabled={isLocked} onClick={() => onOpenTransfer(student)} title="Sınıf Transferi" className="p-1.5 rounded-md text-slate-300 hover:text-purple-300 hover:bg-purple-500/15 disabled:opacity-30"><Icon name="transfer" size={13} /></button>
+                    <button type="button" disabled={isLocked} onClick={() => onDelete(student)} title="Sil" className="p-1.5 rounded-md text-slate-300 hover:text-rose-400 hover:bg-rose-500/15 disabled:opacity-30"><Icon name="trash" size={13} /></button>
                 </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between lg:contents gap-2">
                 <div className="lg:col-span-3 flex items-center justify-center gap-1.5">
-                    <span className="text-[10px] uppercase tracking-wider text-zinc-500 lg:hidden mr-1">Sınıf</span>
-                    <StepperPill label="Sınıf İçi Artı (+)" accent="text-emerald-400" disabled={isLocked} value={scores.inClassPlus} onInc={() => onUpdateScore(student.id, 'inClassPlus', 1)} onDec={() => onUpdateScore(student.id, 'inClassPlus', -1)} onManual={v => onManualChange(student.id, 'inClassPlus', v)} />
-                    <StepperPill label="Sınıf İçi Eksi (-)" accent="text-rose-400" disabled={isLocked} value={scores.inClassMinus} onInc={() => onUpdateScore(student.id, 'inClassMinus', 1)} onDec={() => onUpdateScore(student.id, 'inClassMinus', -1)} onManual={v => onManualChange(student.id, 'inClassMinus', v)} />
+                    <span className="text-[10px] uppercase tracking-wider text-slate-400 lg:hidden mr-1">Sınıf</span>
+                    <StepperPill label="Sınıf İçi Artı (+)" accent="text-emerald-400" borderAccent="border-emerald-500/45" disabled={isLocked} value={scores.inClassPlus} onInc={() => onUpdateScore(student.id, 'inClassPlus', 1)} onDec={() => onUpdateScore(student.id, 'inClassPlus', -1)} onManual={v => onManualChange(student.id, 'inClassPlus', v)} />
+                    <StepperPill label="Sınıf İçi Eksi (-)" accent="text-rose-400" borderAccent="border-rose-500/45" disabled={isLocked} value={scores.inClassMinus} onInc={() => onUpdateScore(student.id, 'inClassMinus', 1)} onDec={() => onUpdateScore(student.id, 'inClassMinus', -1)} onManual={v => onManualChange(student.id, 'inClassMinus', v)} />
                 </div>
 
                 <div className="lg:col-span-3 flex items-center justify-center gap-1.5">
-                    <span className="text-[10px] uppercase tracking-wider text-zinc-500 lg:hidden mr-1">Ödev</span>
-                    <StepperPill label="Ödev Artı (+)" accent="text-sky-400" disabled={isLocked} value={scores.homeworkPlus} onInc={() => onUpdateScore(student.id, 'homeworkPlus', 1)} onDec={() => onUpdateScore(student.id, 'homeworkPlus', -1)} onManual={v => onManualChange(student.id, 'homeworkPlus', v)} />
-                    <StepperPill label="Ödev Eksi (-)" accent="text-amber-400" disabled={isLocked} value={scores.homeworkMinus} onInc={() => onUpdateScore(student.id, 'homeworkMinus', 1)} onDec={() => onUpdateScore(student.id, 'homeworkMinus', -1)} onManual={v => onManualChange(student.id, 'homeworkMinus', v)} />
+                    <span className="text-[10px] uppercase tracking-wider text-slate-400 lg:hidden mr-1">Ödev</span>
+                    <StepperPill label="Ödev Artı (+)" accent="text-sky-400" borderAccent="border-sky-500/45" disabled={isLocked} value={scores.homeworkPlus} onInc={() => onUpdateScore(student.id, 'homeworkPlus', 1)} onDec={() => onUpdateScore(student.id, 'homeworkPlus', -1)} onManual={v => onManualChange(student.id, 'homeworkPlus', v)} />
+                    <StepperPill label="Ödev Eksi (-)" accent="text-amber-400" borderAccent="border-amber-500/45" disabled={isLocked} value={scores.homeworkMinus} onInc={() => onUpdateScore(student.id, 'homeworkMinus', 1)} onDec={() => onUpdateScore(student.id, 'homeworkMinus', -1)} onManual={v => onManualChange(student.id, 'homeworkMinus', v)} />
                 </div>
 
                 <div className="lg:col-span-1 flex items-center justify-center">
                     <button type="button" onClick={() => onOpenNotes(student)}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1 border transition-colors ${student.notes ? 'bg-amber-500/10 border-amber-500/30 text-amber-300' : 'bg-[#141419] border-white/[0.08] text-zinc-400 hover:text-zinc-200'}`}>
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1 border transition-colors ${student.notes ? 'bg-pink-500/15 border-pink-400/60 text-pink-300' : 'bg-[#0f172a] border-slate-500/65 text-slate-300 hover:text-white hover:border-slate-400'}`}>
                         <Icon name="note" size={12} /><span>{student.notes ? 'Not Var' : 'Not'}</span>
                     </button>
                 </div>
 
                 <div className="lg:col-span-1 flex items-center justify-end lg:justify-center">
-                    <span className="text-xl sm:text-2xl font-bold text-white tabular tracking-tight">{grade}</span>
+                    <span className="text-xl sm:text-2xl font-bold neon-pink tabular tracking-tight">{grade}</span>
                 </div>
             </div>
         </div>
@@ -581,84 +604,77 @@ const StudentTableRow = memo(({ student, scores, onUpdateScore, onManualChange, 
 
 // --- MODALLAR ---
 const ModalShell = ({ title, subtitle, onClose, maxWidth = 'max-w-lg', children, footer }) => (
-    <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-[70] p-3 sm:p-4 fade-in">
-        <div className={`bg-[#111116] border border-white/[0.1] rounded-2xl shadow-2xl w-full ${maxWidth} flex flex-col max-h-[90vh]`}>
-            <div className="px-5 py-4 border-b border-white/[0.07] flex justify-between items-center">
-                <div><h3 className="text-base font-semibold text-white">{title}</h3>{subtitle && <p className="text-xs text-zinc-400 mt-0.5">{subtitle}</p>}</div>
-                <button type="button" onClick={onClose} className="w-7 h-7 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center text-sm">✕</button>
+    <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center z-[70] p-3 sm:p-4 fade-in">
+        <div className={`bg-[#1b2436] border border-slate-500/50 rounded-2xl shadow-2xl w-full ${maxWidth} flex flex-col max-h-[90vh]`}>
+            <div className="px-5 py-4 bg-[#102040] border-b border-sky-400/20 rounded-t-2xl flex justify-between items-center">
+                <div><h3 className="text-base font-semibold text-white">{title}</h3>{subtitle && <p className="text-xs text-sky-200/70 mt-0.5">{subtitle}</p>}</div>
+                <button type="button" onClick={onClose} className="w-7 h-7 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 flex items-center justify-center text-sm">✕</button>
             </div>
             <div className="p-5 overflow-y-auto flex-1">{children}</div>
-            {footer && <div className="px-5 py-3.5 border-t border-white/[0.07] bg-[#0e0e13] rounded-b-2xl flex flex-wrap justify-between items-center gap-2">{footer}</div>}
+            {footer && <div className="px-5 py-3.5 border-t border-slate-600/60 bg-[#151e2e] rounded-b-2xl flex flex-wrap justify-between items-center gap-2">{footer}</div>}
         </div>
     </div>
 );
 
 const ConfirmModal = ({ title, message, confirmText = 'Evet, Sil', danger = true, onConfirm, onCancel }) => (
     <ModalShell title={title} onClose={onCancel} maxWidth="max-w-md"
-        footer={<div className="flex justify-end gap-2 w-full"><button onClick={onCancel} className="px-3.5 py-2 rounded-lg text-xs font-medium bg-white/[0.06] hover:bg-white/[0.1] text-zinc-200">Vazgeç</button><button onClick={onConfirm} className={`px-4 py-2 rounded-lg text-xs font-semibold text-white ${danger ? 'bg-red-600 hover:bg-red-500' : 'bg-emerald-600 hover:bg-emerald-500'}`}>{confirmText}</button></div>}>
-        <p className="text-sm text-zinc-300 leading-relaxed">{message}</p>
+        footer={<div className="flex justify-end gap-2 w-full"><button onClick={onCancel} className="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-200">Vazgeç</button><button onClick={onConfirm} className={`px-4 py-2 rounded-lg text-xs font-semibold text-white ${danger ? 'bg-rose-600 hover:bg-rose-500' : 'bg-emerald-600 hover:bg-emerald-500'}`}>{confirmText}</button></div>}>
+        <p className="text-sm text-slate-200 leading-relaxed">{message}</p>
     </ModalShell>
 );
 
-// SINIF & PDF YÖNETİM MODALI (Ana ekranı sadeleştiren merkez pencere)
 const ClassPdfModal = ({ classes, activeClass, isParsingPdf, onPdfUpload, onAddManualClass, onPasteStudents, onRequestDeleteClass, onClose }) => {
-    const [tab, setTab] = useState('pdf');
-    const [clsName, setClsName] = useState('');
-    const [pasteTxt, setPasteTxt] = useState('');
+    const [tab, setTab] = useState('pdf'), [clsName, setClsName] = useState(''), [pasteTxt, setPasteTxt] = useState('');
     return (
         <ModalShell title="Sınıf & PDF İşlemleri" subtitle="e-Okul listesi yükleyin, yeni sınıf oluşturun veya yönetin" onClose={onClose} maxWidth="max-w-xl">
-            <div className="flex gap-1 bg-[#18181f] p-1 rounded-xl border border-white/[0.06] mb-5">
+            <div className="flex gap-1 bg-[#0f172a] p-1 rounded-xl border border-slate-600/70 mb-5">
                 {[['pdf', 'e-Okul PDF'], ['manual', 'Yeni Sınıf'], ['paste', 'Metin Yapıştır'], ['manage', 'Sınıfları Yönet']].map(([k, l]) => (
-                    <button key={k} type="button" onClick={() => setTab(k)} className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-medium transition-colors ${tab === k ? 'bg-white/[0.1] text-white' : 'text-zinc-400 hover:text-zinc-200'}`}>{l}</button>
+                    <button key={k} type="button" onClick={() => setTab(k)} className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-medium transition-colors ${tab === k ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}>{l}</button>
                 ))}
             </div>
-
             {tab === 'pdf' && (
                 <div className="space-y-4">
-                    <label className="block border border-dashed border-white/[0.18] hover:border-blue-400/60 bg-[#141419] rounded-xl p-8 text-center cursor-pointer transition-colors">
-                        <div className="w-10 h-10 rounded-full bg-blue-500/15 text-blue-400 mx-auto mb-3 flex items-center justify-center"><Icon name="file" size={20} /></div>
-                        <p className="text-sm font-medium text-white mb-1">{isParsingPdf ? 'PDF analiz ediliyor...' : 'e-Okul Puan Çizelgesi PDF Seçin'}</p>
-                        <p className="text-xs text-zinc-500">Sınıf adı, okul numaraları ve öğrenci isimleri otomatik okunur.</p>
+                    <label className="block border-2 border-dashed border-sky-400/40 hover:border-pink-400/70 bg-[#0f172a] rounded-xl p-8 text-center cursor-pointer transition-colors">
+                        <div className="w-10 h-10 rounded-full bg-blue-500/20 text-sky-400 mx-auto mb-3 flex items-center justify-center"><Icon name="file" size={20} /></div>
+                        <p className="text-sm font-semibold text-white mb-1">{isParsingPdf ? 'PDF analiz ediliyor...' : 'e-Okul Puan Çizelgesi PDF Seçin'}</p>
+                        <p className="text-xs text-slate-400">Sınıf adı, okul numaraları ve öğrenci isimleri otomatik okunur.</p>
                         <input type="file" accept="application/pdf" disabled={isParsingPdf} onChange={e => { onPdfUpload(e, null); onClose(); }} className="hidden" />
                     </label>
                     {activeClass && (
-                        <label className="flex items-center justify-between px-4 py-3 bg-[#141419] border border-white/[0.08] hover:border-white/[0.2] rounded-xl cursor-pointer text-xs text-zinc-300">
+                        <label className="flex items-center justify-between px-4 py-3 bg-[#0f172a] border border-slate-600 hover:border-sky-400 rounded-xl cursor-pointer text-xs text-slate-200">
                             <span>Sadece <b className="text-white">{activeClass.name}</b> sınıfına eksik öğrencileri PDF'den ekle</span>
-                            <span className="text-blue-400 font-semibold">Dosya Seç</span>
+                            <span className="text-sky-400 font-semibold">Dosya Seç</span>
                             <input type="file" accept="application/pdf" disabled={isParsingPdf} onChange={e => { onPdfUpload(e, activeClass.id); onClose(); }} className="hidden" />
                         </label>
                     )}
                 </div>
             )}
-
             {tab === 'manual' && (
                 <div className="space-y-3">
-                    <label className="block text-xs text-zinc-400">Sınıf Adı</label>
+                    <label className="block text-xs text-slate-300">Sınıf Adı</label>
                     <div className="flex gap-2">
                         <input type="text" value={clsName} onChange={e => setClsName(e.target.value)} placeholder="Örn: 9-F, 10-A..." className={`flex-grow px-3 py-2 text-sm ${inputCls}`} />
                         <button type="button" onClick={() => { if (!clsName.trim()) return; onAddManualClass(clsName); setClsName(''); onClose(); }} className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-medium">Oluştur</button>
                     </div>
                 </div>
             )}
-
             {tab === 'paste' && (
                 <div className="space-y-3">
-                    <p className="text-xs text-zinc-400">Hedef Sınıf: <b className="text-white">{activeClass ? activeClass.name : 'Sınıf seçilmedi'}</b> (Her satıra "No Ad Soyad" yazın)</p>
+                    <p className="text-xs text-slate-300">Hedef Sınıf: <b className="text-white">{activeClass ? activeClass.name : 'Sınıf seçilmedi'}</b> (Her satıra "No Ad Soyad")</p>
                     <textarea value={pasteTxt} onChange={e => setPasteTxt(e.target.value)} rows="6" placeholder={"434 MUHAMMED ALSILES\n500 BAHA KEREM KUDİŞ"} className={`w-full p-3 text-sm ${inputCls}`} />
                     <button type="button" disabled={!activeClass || !pasteTxt.trim()} onClick={() => { onPasteStudents(pasteTxt); setPasteTxt(''); onClose(); }} className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-medium disabled:opacity-40">Listeyi Sınıfa Ekle</button>
                 </div>
             )}
-
             {tab === 'manage' && (
                 <div className="space-y-2">
-                    {classes.length === 0 ? <p className="text-xs text-zinc-500 text-center py-6">Henüz sınıf yok.</p> : classes.map(c => (
-                        <div key={c.id} className="flex items-center justify-between px-3.5 py-2.5 bg-[#141419] border border-white/[0.07] rounded-xl">
+                    {classes.length === 0 ? <p className="text-xs text-slate-400 text-center py-6">Henüz sınıf yok.</p> : classes.map(c => (
+                        <div key={c.id} className="flex items-center justify-between px-3.5 py-2.5 bg-[#0f172a] border border-slate-600/80 rounded-xl">
                             <div className="flex items-center gap-2.5">
-                                <span className={`w-2 h-2 rounded-full ${getGradeDotColor(c.name)}`}></span>
+                                <span className={`w-2.5 h-2.5 rounded-full ${getGradeDotColor(c.name)}`}></span>
                                 <span className="text-sm font-medium text-white">{c.name}</span>
-                                <span className="text-xs text-zinc-500">{c.students.length} öğrenci</span>
+                                <span className="text-xs text-slate-400">{c.students.length} öğrenci</span>
                             </div>
-                            <button type="button" onClick={() => { onClose(); onRequestDeleteClass(c); }} className="text-xs text-red-400 hover:bg-red-500/15 px-2.5 py-1 rounded-md font-medium">Sınıfı Sil</button>
+                            <button type="button" onClick={() => { onClose(); onRequestDeleteClass(c); }} className="text-xs text-rose-400 hover:bg-rose-500/15 px-2.5 py-1 rounded-md font-medium">Sınıfı Sil</button>
                         </div>
                     ))}
                 </div>
@@ -667,7 +683,6 @@ const ClassPdfModal = ({ classes, activeClass, isParsingPdf, onPdfUpload, onAddM
     );
 };
 
-// KONUŞMA KRİTER & ŞABLON YÖNETİCİSİ
 const CriteriaManagerModal = ({ activeClass, allClasses, activeSemester, customTemplates, onSaveTemplate, onDeleteTemplate, onApplyCriteria, onClose }) => {
     const dk = activeSemester === 1 ? 'donem1' : 'donem2';
     const [sk, setSk] = useState('sinav1');
@@ -684,11 +699,11 @@ const CriteriaManagerModal = ({ activeClass, allClasses, activeSemester, customT
         <ModalShell title="Konuşma Sınavı Kriterleri & Şablonlar" subtitle={`${activeClass.name} • ${activeSemester}. Dönem`} onClose={onClose} maxWidth="max-w-3xl"
             footer={
                 <div className="w-full space-y-2.5">
-                    <p className="text-[11px] text-zinc-500">Yapılmış (puan girilmiş) sınavların kriterleri toplu uygulamalarda otomatik korunur.</p>
+                    <p className="text-[11px] text-slate-400">Yapılmış (puan girilmiş) sınavların kriterleri toplu uygulamalarda otomatik korunur.</p>
                     <div className="flex flex-wrap justify-between items-center gap-2">
                         <div className="flex flex-wrap gap-1.5">
-                            {grades.map(g => <button key={g} onClick={() => onApplyCriteria(items, dk, sk, 'grade', g)} className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/[0.07] hover:bg-blue-600 text-zinc-200 hover:text-white">{g}'lara Uygula</button>)}
-                            <button onClick={() => onApplyCriteria(items, dk, sk, 'all', null)} className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-purple-500/20 hover:bg-purple-600 text-purple-200 hover:text-white border border-purple-500/30">Hepsine Uygula</button>
+                            {grades.map(g => <button key={g} onClick={() => onApplyCriteria(items, dk, sk, 'grade', g)} className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-700 hover:bg-blue-600 text-slate-100">{g}'lara Uygula</button>)}
+                            <button onClick={() => onApplyCriteria(items, dk, sk, 'all', null)} className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-purple-600/80 hover:bg-purple-500 text-white">Hepsine Uygula</button>
                         </div>
                         <button disabled={graded} onClick={() => onApplyCriteria(items, dk, sk, 'single', activeClass.id)} className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-35">Sadece {activeClass.name}'e Uygula</button>
                     </div>
@@ -696,44 +711,41 @@ const CriteriaManagerModal = ({ activeClass, allClasses, activeSemester, customT
             }>
             <div className="space-y-4">
                 <div className="flex flex-wrap justify-between items-center gap-2">
-                    <div className="flex gap-1 bg-[#18181f] p-1 rounded-lg border border-white/[0.06]">
+                    <div className="flex gap-1 bg-[#0f172a] p-1 rounded-lg border border-slate-600">
                         {['sinav1', 'sinav2'].map((k, i) => (
-                            <button key={k} onClick={() => setSk(k)} className={`px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 ${sk === k ? 'bg-white/[0.12] text-white' : 'text-zinc-400'}`}>
-                                <span>{i + 1}. Sınav</span>{isSpeakingExamGraded(activeClass, dk, k) && <Icon name="lock" size={11} className="text-amber-400" />}
+                            <button key={k} onClick={() => setSk(k)} className={`px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 ${sk === k ? 'bg-blue-600 text-white' : 'text-slate-300'}`}>
+                                <span>{i + 1}. Sınav</span>{isSpeakingExamGraded(activeClass, dk, k) && <Icon name="lock" size={11} className="text-amber-300" />}
                             </button>
                         ))}
                     </div>
-                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-md tabular ${totalMax === 100 ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-300'}`}>Toplam: {totalMax} / 100</span>
+                    <span className={`text-xs font-bold px-2.5 py-1 rounded-md tabular ${totalMax === 100 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'}`}>Toplam: {totalMax} / 100</span>
                 </div>
-
-                {graded && <div className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-xl p-3">Bu sınav puanlandığı için kriterleri kilitlenmiştir. Bu formu şablon olarak kaydedebilir veya puanlanmamış sınıflara uygulayabilirsiniz.</div>}
-
-                <div className="bg-[#15151c] border border-white/[0.07] rounded-xl p-3 space-y-2.5">
+                {graded && <div className="text-xs text-amber-200 bg-amber-500/15 border border-amber-400/40 rounded-xl p-3">Bu sınav puanlandığı için kriterleri kilitlenmiştir. Şablon olarak kaydedebilir veya puanlanmamış sınıflara uygulayabilirsiniz.</div>}
+                <div className="bg-[#121a2a] border border-slate-600/70 rounded-xl p-3 space-y-2.5">
                     <div className="flex flex-wrap gap-1.5">
                         {allTpls.map(t => (
-                            <div key={t.id} className="inline-flex items-center bg-[#1c1c25] border border-white/[0.08] rounded-lg overflow-hidden">
-                                <button onClick={() => { if (graded) { setMsg('Puanlanmış sınav değiştirilemez.'); return; } setItems(JSON.parse(JSON.stringify(t.items))); setMsg(`"${t.name}" yüklendi.`); }} className="px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/[0.08]">{t.name}</button>
-                                {!t.builtin && <button onClick={() => setConfirm({ title: 'Şablonu Sil', message: `"${t.name}" silinsin mi?`, onConfirm: () => { onDeleteTemplate(t.id); setConfirm(null); } })} className="px-1.5 py-1 text-[10px] text-zinc-500 hover:text-red-400 border-l border-white/[0.08]">✕</button>}
+                            <div key={t.id} className="inline-flex items-center bg-[#1e293b] border border-slate-500/60 rounded-lg overflow-hidden">
+                                <button onClick={() => { if (graded) { setMsg('Puanlanmış sınav değiştirilemez.'); return; } setItems(JSON.parse(JSON.stringify(t.items))); setMsg(`"${t.name}" yüklendi.`); }} className="px-2.5 py-1 text-xs text-slate-100 hover:bg-blue-600">{t.name}</button>
+                                {!t.builtin && <button onClick={() => setConfirm({ title: 'Şablonu Sil', message: `"${t.name}" silinsin mi?`, onConfirm: () => { onDeleteTemplate(t.id); setConfirm(null); } })} className="px-1.5 py-1 text-[10px] text-slate-400 hover:text-rose-400 border-l border-slate-600">✕</button>}
                             </div>
                         ))}
                     </div>
                     <div className="flex gap-2">
                         <input type="text" value={tplName} onChange={e => setTplName(e.target.value)} placeholder="Bu formu şablon olarak kaydet..." className={`flex-grow px-2.5 py-1.5 text-xs ${inputCls}`} />
-                        <button onClick={() => { if (!tplName.trim()) return; onSaveTemplate({ id: 'tpl_' + Date.now(), name: tplName.trim(), builtin: false, items: JSON.parse(JSON.stringify(items)) }); setTplName(''); setMsg('Şablon kaydedildi.'); }} className="px-3 py-1.5 bg-white/[0.08] hover:bg-emerald-600 text-zinc-200 hover:text-white rounded-lg text-xs font-medium shrink-0">Şablon Kaydet</button>
+                        <button onClick={() => { if (!tplName.trim()) return; onSaveTemplate({ id: 'tpl_' + Date.now(), name: tplName.trim(), builtin: false, items: JSON.parse(JSON.stringify(items)) }); setTplName(''); setMsg('Şablon kaydedildi.'); }} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-medium shrink-0">Şablon Kaydet</button>
                     </div>
-                    {msg && <p className="text-xs text-emerald-400">{msg}</p>}
+                    {msg && <p className="text-xs text-emerald-300 font-medium">{msg}</p>}
                 </div>
-
                 <div className="space-y-2">
                     {items.map((it, idx) => (
-                        <div key={it.id || idx} className="flex items-start gap-2 bg-[#141419] p-2.5 rounded-xl border border-white/[0.06]">
-                            <span className="text-[11px] font-semibold text-zinc-500 mt-2 w-6">K.{idx + 1}</span>
+                        <div key={it.id || idx} className="flex items-start gap-2 bg-[#141d2e] p-2.5 rounded-xl border border-slate-600/60">
+                            <span className="text-[11px] font-bold text-sky-400 mt-2 w-6">K.{idx + 1}</span>
                             <textarea rows="2" disabled={graded} value={it.label} onChange={e => setItems(p => p.map((x, i) => i === idx ? { ...x, label: e.target.value } : x))} className={`flex-grow p-2 text-xs ${inputCls} disabled:opacity-50`} />
-                            <input type="number" step="5" disabled={graded} value={it.max} onChange={e => setItems(p => p.map((x, i) => i === idx ? { ...x, max: Number(e.target.value) || 0 } : x))} className={`w-14 p-2 text-center text-xs font-semibold text-amber-400 tabular ${inputCls} disabled:opacity-50`} />
-                            {!graded && <button onClick={() => setItems(p => p.filter((_, i) => i !== idx))} className="mt-2 text-zinc-500 hover:text-red-400 text-xs px-1">✕</button>}
+                            <input type="number" step="5" disabled={graded} value={it.max} onChange={e => setItems(p => p.map((x, i) => i === idx ? { ...x, max: Number(e.target.value) || 0 } : x))} className={`w-14 p-2 text-center text-xs font-bold neon-pink tabular ${inputCls} disabled:opacity-50`} />
+                            {!graded && <button onClick={() => setItems(p => p.filter((_, i) => i !== idx))} className="mt-2 text-slate-400 hover:text-rose-400 text-xs px-1">✕</button>}
                         </div>
                     ))}
-                    {!graded && <button onClick={() => setItems(p => [...p, { id: 'k_' + Date.now(), label: 'Yeni ölçüt...', max: 20 }])} className="w-full py-2 border border-dashed border-white/[0.15] hover:border-blue-400/50 text-zinc-400 hover:text-blue-400 rounded-xl text-xs font-medium">+ Yeni Kriter Ekle</button>}
+                    {!graded && <button onClick={() => setItems(p => [...p, { id: 'k_' + Date.now(), label: 'Yeni ölçüt...', max: 20 }])} className="w-full py-2 border border-dashed border-slate-500 hover:border-sky-400 text-slate-300 hover:text-sky-300 rounded-xl text-xs font-medium">+ Yeni Kriter Ekle</button>}
                 </div>
             </div>
             {confirm && <ConfirmModal title={confirm.title} message={confirm.message} onConfirm={confirm.onConfirm} onCancel={() => setConfirm(null)} />}
@@ -741,7 +753,7 @@ const CriteriaManagerModal = ({ activeClass, allClasses, activeSemester, customT
     );
 };
 
-// DERS KİTABI GÖRÜNTÜLEYİCİ (Tam Mobil Uyumlu + Kırpılmasız Kaydırma + CMap)
+// DERS KİTABI GÖRÜNTÜLEYİCİ
 const TextbookTabView = ({ classes, activeClass, textbooks, onSelectClass, onReorderClasses, onAutoSortClasses, onUpdateBookProgress, onOpenBookManager, isLocked }) => {
     const bookList = textbooks?.length ? textbooks : DEFAULT_TEXTBOOKS;
     const selectedBookId = resolveClassDefaultBookId(activeClass, bookList);
@@ -805,46 +817,46 @@ const TextbookTabView = ({ classes, activeClass, textbooks, onSelectClass, onReo
     return (
         <div className="fade-in space-y-3">
             <ClassPillBar classes={classes} activeClassId={activeClass?.id} onSelectClass={onSelectClass} onReorderClasses={onReorderClasses} onAutoSortClasses={onAutoSortClasses} isLocked={isLocked}
-                renderExtraBadge={c => { const p = c.bookProgress?.books?.[resolveClassDefaultBookId(c, bookList)]?.page; return <span className={`text-[10px] px-1.5 py-0.5 rounded tabular ${p ? 'bg-emerald-500/20 text-emerald-300' : 'text-zinc-600'}`}>{p ? `s.${p}` : '—'}</span>; }} />
+                renderExtraBadge={c => { const p = c.bookProgress?.books?.[resolveClassDefaultBookId(c, bookList)]?.page; return <span className={`text-[10px] px-1.5 py-0.5 rounded tabular font-semibold ${p ? 'bg-pink-500/20 text-pink-300' : 'text-slate-500'}`}>{p ? `s.${p}` : '—'}</span>; }} />
 
             {activeClass && selectedBook && (
                 <Fragment>
-                    <div className="bg-[#111116] border border-white/[0.07] rounded-2xl p-3 sm:p-4 space-y-3">
+                    <div className="bg-[#1e293b] border border-slate-600/80 rounded-2xl p-3 sm:p-4 space-y-3 shadow-md">
                         <div className="flex flex-wrap justify-between items-center gap-2">
                             <div className="flex flex-wrap items-center gap-2">
                                 <select value={selectedBook.id} onChange={e => onUpdateBookProgress(activeClass.id, e.target.value, undefined, true)} className={`px-3 py-1.5 text-xs sm:text-sm font-medium ${inputCls}`}>
                                     {bookList.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
                                 </select>
-                                <button type="button" disabled={isLocked} onClick={onOpenBookManager} className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 disabled:opacity-40">Kitapları Yönet</button>
-                                {savedBookmark?.page && <button type="button" onClick={() => goToPage(savedBookmark.page)} className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">Kaldığımız Yer (s.{savedBookmark.page})</button>}
+                                <button type="button" disabled={isLocked} onClick={onOpenBookManager} className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-700 hover:bg-slate-600 border border-slate-500/60 text-slate-100 disabled:opacity-40">Kitapları Yönet</button>
+                                {savedBookmark?.page && <button type="button" onClick={() => goToPage(savedBookmark.page)} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-pink-500/20 border border-pink-400/50 text-pink-300">Kaldığımız Yer (s.{savedBookmark.page})</button>}
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
-                                <div className="inline-flex items-center bg-[#18181f] border border-white/[0.08] rounded-lg p-0.5 gap-1">
-                                    <button onClick={() => goToPage(currentPage - 1)} disabled={currentPage <= 1} className="px-2 py-1 text-xs text-zinc-300 hover:text-white disabled:opacity-30">◀</button>
-                                    <input type="number" value={pageInput} onChange={e => setPageInput(e.target.value)} onBlur={() => goToPage(pageInput)} onKeyDown={e => { if (e.key === 'Enter') { goToPage(pageInput); e.target.blur(); } }} className="w-11 text-center bg-[#111116] border border-white/[0.08] rounded py-0.5 text-xs font-semibold text-amber-400 tabular" />
-                                    <span className="text-xs text-zinc-500 pr-1 tabular">/ {numPages || '?'}</span>
-                                    <button onClick={() => goToPage(currentPage + 1)} disabled={numPages > 0 && currentPage >= numPages} className="px-2 py-1 text-xs text-zinc-300 hover:text-white disabled:opacity-30">▶</button>
+                                <div className="inline-flex items-center bg-[#0f172a] border border-slate-500/70 rounded-lg p-0.5 gap-1">
+                                    <button onClick={() => goToPage(currentPage - 1)} disabled={currentPage <= 1} className="px-2 py-1 text-xs text-slate-200 hover:text-white disabled:opacity-30">◀</button>
+                                    <input type="number" value={pageInput} onChange={e => setPageInput(e.target.value)} onBlur={() => goToPage(pageInput)} onKeyDown={e => { if (e.key === 'Enter') { goToPage(pageInput); e.target.blur(); } }} className="w-11 text-center bg-slate-800 border border-slate-600 rounded py-0.5 text-xs font-bold neon-pink tabular" />
+                                    <span className="text-xs text-slate-400 pr-1 tabular">/ {numPages || '?'}</span>
+                                    <button onClick={() => goToPage(currentPage + 1)} disabled={numPages > 0 && currentPage >= numPages} className="px-2 py-1 text-xs text-slate-200 hover:text-white disabled:opacity-30">▶</button>
                                 </div>
-                                <div className="inline-flex items-center bg-[#18181f] border border-white/[0.08] rounded-lg p-0.5 gap-1">
-                                    <button onClick={() => setZoom(z => Math.max(0.75, +(z - 0.25).toFixed(2)))} className="px-2 py-1 text-xs text-zinc-300">−</button>
-                                    <button onClick={() => setZoom(1)} className="px-1.5 text-xs text-sky-400 font-medium tabular">%{Math.round(zoom * 100)}</button>
-                                    <button onClick={() => setZoom(z => Math.min(2.5, +(z + 0.25).toFixed(2)))} className="px-2 py-1 text-xs text-zinc-300">+</button>
+                                <div className="inline-flex items-center bg-[#0f172a] border border-slate-500/70 rounded-lg p-0.5 gap-1">
+                                    <button onClick={() => setZoom(z => Math.max(0.75, +(z - 0.25).toFixed(2)))} className="px-2 py-1 text-xs text-slate-200">−</button>
+                                    <button onClick={() => setZoom(1)} className="px-1.5 text-xs text-sky-400 font-semibold tabular">%{Math.round(zoom * 100)}</button>
+                                    <button onClick={() => setZoom(z => Math.min(2.5, +(z + 0.25).toFixed(2)))} className="px-2 py-1 text-xs text-slate-200">+</button>
                                 </div>
                             </div>
                         </div>
-                        <div className="pt-2.5 border-t border-white/[0.06] flex flex-col lg:flex-row gap-2">
+                        <div className="pt-2.5 border-t border-slate-700 flex flex-col lg:flex-row gap-2">
                             <div className="flex flex-wrap gap-1.5 shrink-0">
-                                <button disabled={isLocked || !pdfDoc} onClick={() => setIsMarkingLine(m => !m)} className={`px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-40 transition-colors ${isMarkingLine ? 'bg-pink-600 text-white' : 'bg-blue-600 hover:bg-blue-500 text-white'}`}>{isMarkingLine ? 'Sayfada Satıra Dokunun...' : 'Sayfada Satır İşaretle'}</button>
-                                <button disabled={isLocked} onClick={() => onUpdateBookProgress(activeClass.id, selectedBook.id, { page: currentPage, yPercent: isBmOnPage ? (savedBookmark?.yPercent ?? null) : null, note: savedBookmark?.note || '', updatedAt: new Date().toLocaleDateString('tr-TR') })} className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white/[0.06] hover:bg-white/[0.1] text-zinc-200 disabled:opacity-40">Sayfa {currentPage}'i İşaretle</button>
-                                {savedBookmark && <button disabled={isLocked} onClick={() => onUpdateBookProgress(activeClass.id, selectedBook.id, null)} className="px-2.5 py-1.5 rounded-lg text-xs text-rose-400 hover:bg-rose-500/15 disabled:opacity-40">Sil</button>}
+                                <button disabled={isLocked || !pdfDoc} onClick={() => setIsMarkingLine(m => !m)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-40 transition-colors ${isMarkingLine ? 'bg-pink-600 text-white ring-2 ring-pink-300' : 'bg-blue-600 hover:bg-blue-500 text-white'}`}>{isMarkingLine ? 'Sayfada Satıra Dokunun...' : 'Sayfada Satır İşaretle'}</button>
+                                <button disabled={isLocked} onClick={() => onUpdateBookProgress(activeClass.id, selectedBook.id, { page: currentPage, yPercent: isBmOnPage ? (savedBookmark?.yPercent ?? null) : null, note: savedBookmark?.note || '', updatedAt: new Date().toLocaleDateString('tr-TR') })} className="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-100 disabled:opacity-40">Sayfa {currentPage}'i İşaretle</button>
+                                {savedBookmark && <button disabled={isLocked} onClick={() => onUpdateBookProgress(activeClass.id, selectedBook.id, null)} className="px-2.5 py-1.5 rounded-lg text-xs text-rose-300 bg-rose-500/15 border border-rose-500/30 disabled:opacity-40">Sil</button>}
                             </div>
                             <input type="text" disabled={isLocked} value={savedBookmark?.note || ''} onChange={e => onUpdateBookProgress(activeClass.id, selectedBook.id, { page: savedBookmark?.page || currentPage, yPercent: savedBookmark?.yPercent ?? null, note: e.target.value, updatedAt: new Date().toLocaleDateString('tr-TR') })} placeholder={`${activeClass.name} için kısa ders notu...`} className={`flex-grow px-3 py-1.5 text-xs sm:text-sm ${inputCls} disabled:opacity-50`} />
                         </div>
                     </div>
 
-                    <div ref={viewerRef} className="bg-[#0d0d11] border border-white/[0.07] rounded-2xl p-1.5 sm:p-4 overflow-auto min-h-[440px] w-full">
-                        {isLoadingDoc && <div className="text-center text-zinc-400 text-sm py-20">Kitap yükleniyor...</div>}
-                        {!isLoadingDoc && docError && <div className="mx-auto my-12 max-w-md text-center bg-[#141419] border border-amber-500/30 rounded-xl p-5"><p className="text-amber-300 text-sm font-medium mb-1">{docError}</p><p className="text-xs text-zinc-500">Kitapları Yönet kısmından GitHub PDF yolunu kontrol edebilirsiniz.</p></div>}
+                    <div ref={viewerRef} className="bg-[#111724] border border-slate-600/70 rounded-2xl p-1.5 sm:p-4 overflow-auto min-h-[440px] w-full">
+                        {isLoadingDoc && <div className="text-center text-sky-300 text-sm py-20">Kitap yükleniyor...</div>}
+                        {!isLoadingDoc && docError && <div className="mx-auto my-12 max-w-md text-center bg-[#1e293b] border border-amber-400/40 rounded-xl p-5"><p className="text-amber-300 text-sm font-medium mb-1">{docError}</p><p className="text-xs text-slate-400">Kitapları Yönet kısmından GitHub PDF yolunu kontrol edebilirsiniz.</p></div>}
                         {!isLoadingDoc && pdfDoc && (
                             <div style={{ width: 'fit-content', margin: '0 auto' }}
                                 className={`relative shadow-2xl rounded-md overflow-hidden select-none ${isMarkingLine ? 'cursor-crosshair ring-2 ring-pink-500' : ''}`}
@@ -861,8 +873,8 @@ const TextbookTabView = ({ classes, activeClass, textbooks, onSelectClass, onReo
                                 {isMarkingLine && hoverPercent !== null && <div style={{ top: `${hoverPercent}%` }} className="absolute left-0 right-0 pointer-events-none border-t-2 border-dashed border-pink-500 z-20"><span className="absolute right-2 -top-6 bg-pink-600 text-white text-[10px] font-semibold px-2 py-0.5 rounded">Burayı İşaretle</span></div>}
                                 {isBmOnPage && savedBookmark.yPercent != null && (
                                     <div style={{ top: `${savedBookmark.yPercent}%` }} className="absolute left-0 right-0 pointer-events-none z-10">
-                                        <div className="w-full h-[2.5px] bg-gradient-to-r from-rose-500 via-pink-500 to-fuchsia-500 shadow-[0_0_10px_rgba(244,63,94,0.85)]"></div>
-                                        <div className="absolute left-2 -top-6 bg-rose-600 text-white text-[11px] font-semibold px-2 py-0.5 rounded shadow whitespace-nowrap">{activeClass.name} Burada Kaldı</div>
+                                        <div className="w-full h-[3px] bg-gradient-to-r from-pink-500 via-fuchsia-400 to-pink-500 shadow-[0_0_12px_rgba(255,79,216,0.9)]"></div>
+                                        <div className="absolute left-2 -top-6 bg-pink-600 text-white text-[11px] font-semibold px-2 py-0.5 rounded shadow whitespace-nowrap">{activeClass.name} Burada Kaldı</div>
                                     </div>
                                 )}
                             </div>
@@ -874,8 +886,7 @@ const TextbookTabView = ({ classes, activeClass, textbooks, onSelectClass, onReo
     );
 };
 
-// DİĞER KÜÇÜK BİLEŞENLER
-const QuickSpeakingScoreInput = memo(({ totalScore, hasScore, onQuickDistribute, className = "w-14", disabled = false }) => {
+const QuickSpeakingScoreInput = memo(({ totalScore, hasScore, onQuickDistribute, className = "w-16", disabled = false }) => {
     const [val, setVal] = useState(hasScore ? String(totalScore) : '');
     const foc = useRef(false);
     useEffect(() => { if (!foc.current) setVal(hasScore ? String(totalScore) : ''); }, [totalScore, hasScore]);
@@ -883,7 +894,7 @@ const QuickSpeakingScoreInput = memo(({ totalScore, hasScore, onQuickDistribute,
         <input type="number" placeholder="—" disabled={disabled} value={val} onFocus={() => { foc.current = true; }}
             onChange={e => { const r = e.target.value; setVal(r); if (r === '') onQuickDistribute(null); else if (!isNaN(r)) onQuickDistribute(Math.max(0, Math.min(100, Number(r)))); }}
             onBlur={() => { foc.current = false; setVal(val === '' ? '' : String(Math.round(Math.max(0, Math.min(100, Number(val) || 0))))); }}
-            className={`${className} py-1 text-center bg-[#18181f] border border-white/[0.1] rounded-md font-semibold text-amber-400 text-sm tabular disabled:opacity-50 focus:outline-none focus:border-amber-400/60`} />
+            className={`${className} py-1 text-center bg-[#0f172a] border border-pink-400/55 rounded-lg font-bold neon-pink text-sm tabular disabled:opacity-50 focus:outline-none focus:border-pink-400 focus:ring-2 focus:ring-pink-500/30`} />
     );
 });
 
@@ -896,19 +907,19 @@ const DynamicSpeakingExamModal = memo(({ student, criteria, scores, onSave, onCl
     const dist = vs => { setTi(vs); if (vs !== '' && !isNaN(vs)) onBatchScoresChange(distributeSpeakingScoreToCriteria(Number(vs), criteria)); };
     return (
         <ModalShell title={`${examNumber}. Konuşma Sınavı — ${student.name}`} subtitle={className} onClose={onClose} maxWidth="max-w-3xl"
-            footer={<Fragment><div className="text-sm font-medium text-zinc-300">Toplam: <span className="text-emerald-400 text-lg font-bold tabular">{total}</span> <span className="text-zinc-500">/ {maxPos}</span></div><div className="flex gap-2"><button onClick={onClose} className="px-3.5 py-2 rounded-lg text-xs font-medium bg-white/[0.06] text-zinc-200">Vazgeç</button><button onClick={onSave} className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white">Uygula</button></div></Fragment>}>
+            footer={<Fragment><div className="text-sm font-medium text-slate-200">Toplam: <span className="neon-pink text-xl font-bold tabular">{total}</span> <span className="text-slate-400">/ {maxPos}</span></div><div className="flex gap-2"><button onClick={onClose} className="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-700 text-slate-200">Vazgeç</button><button onClick={onSave} className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white">Uygula</button></div></Fragment>}>
             <div className="flex justify-end items-center gap-2 mb-4">
-                <span className="text-xs text-zinc-400">Hedef Puan Dağıt:</span>
-                <input type="number" placeholder="85" value={ti} onChange={e => dist(e.target.value)} className={`w-16 py-1 text-center text-sm font-semibold text-amber-400 tabular ${inputCls}`} />
-                <button onClick={() => dist('100')} className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">Tam (100)</button>
+                <span className="text-xs text-slate-300">Hedef Puan Dağıt:</span>
+                <input type="number" placeholder="85" value={ti} onChange={e => dist(e.target.value)} className={`w-16 py-1 text-center text-sm font-bold neon-pink tabular ${inputCls}`} />
+                <button onClick={() => dist('100')} className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-600/25 border border-emerald-400/50 text-emerald-300">Tam (100)</button>
             </div>
             <div className="space-y-2">
                 {criteria.map((c, idx) => {
                     const m = Number(c.max) || 20, cv = scores[c.id] != null ? Number(scores[c.id]) : null;
                     return (
-                        <div key={c.id} className="p-3 bg-[#15151c] rounded-xl border border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                            <div className="text-xs sm:text-sm text-zinc-200 flex-1"><span className="text-zinc-500 font-semibold mr-1.5">K.{idx + 1} ({m}p)</span>{c.label}</div>
-                            <div className="flex flex-wrap gap-1 shrink-0">{steps(m).map(pt => <button key={pt} onClick={() => onScoreChange(c.id, pt)} className={`w-8 py-1 rounded-md text-xs font-semibold tabular border transition-colors ${cv === pt ? (pt === 0 ? 'bg-rose-600 border-rose-400 text-white' : pt === m ? 'bg-emerald-600 border-emerald-400 text-white' : 'bg-blue-600 border-blue-400 text-white') : 'bg-[#1c1c25] border-white/[0.08] text-zinc-400 hover:text-white'}`}>{pt}</button>)}</div>
+                        <div key={c.id} className="p-3 bg-[#141d2e] rounded-xl border border-slate-600/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div className="text-xs sm:text-sm text-slate-100 flex-1"><span className="text-sky-400 font-bold mr-1.5">K.{idx + 1} ({m}p)</span>{c.label}</div>
+                            <div className="flex flex-wrap gap-1 shrink-0">{steps(m).map(pt => <button key={pt} onClick={() => onScoreChange(c.id, pt)} className={`w-8 py-1 rounded-md text-xs font-bold tabular border transition-colors ${cv === pt ? (pt === 0 ? 'bg-rose-600 border-rose-400 text-white' : pt === m ? 'bg-emerald-600 border-emerald-400 text-white' : 'bg-blue-600 border-blue-400 text-white') : 'bg-[#0f172a] border-slate-600 text-slate-300 hover:text-white'}`}>{pt}</button>)}</div>
                         </div>
                     );
                 })}
@@ -921,25 +932,25 @@ const PerfConfigEditor = ({ perfConfig, onChange, onResetDefault }) => {
     const p1 = perfConfig?.perf1Items || DEFAULT_PERF_CONFIG.perf1Items, p2 = perfConfig?.perf2Items || DEFAULT_PERF_CONFIG.perf2Items;
     const upd = (gk, idx, f, v) => { const l = [...(perfConfig[gk] || [])]; l[idx] = { ...l[idx], [f]: v }; onChange({ ...perfConfig, [gk]: l }); };
     const grp = (tk, gk, items) => (
-        <div className="bg-[#141419] p-4 rounded-xl border border-white/[0.07] space-y-2.5">
-            <div className="flex justify-between items-center gap-2 pb-2 border-b border-white/[0.06]">
+        <div className="bg-[#141d2e] p-4 rounded-xl border border-slate-600/70 space-y-2.5">
+            <div className="flex justify-between items-center gap-2 pb-2 border-b border-slate-700">
                 <input type="text" value={perfConfig[tk] || ''} onChange={e => onChange({ ...perfConfig, [tk]: e.target.value })} className={`px-2 py-1 text-sm font-semibold text-white flex-grow ${inputCls}`} />
-                <span className="text-xs font-semibold px-2 py-1 rounded bg-white/[0.06] text-amber-300 tabular">%{items.reduce((a, b) => a + (Number(b.weight) || 0), 0)}</span>
+                <span className="text-xs font-bold px-2 py-1 rounded bg-slate-800 text-pink-300 tabular">%{items.reduce((a, b) => a + (Number(b.weight) || 0), 0)}</span>
             </div>
             {items.map((it, i) => (
                 <div key={it.id || i} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                     <input type="text" value={it.label} onChange={e => upd(gk, i, 'label', e.target.value)} className={`flex-grow px-2.5 py-1.5 text-xs ${inputCls}`} />
-                    <input type="number" value={it.weight} onChange={e => upd(gk, i, 'weight', Math.max(0, Math.min(100, Number(e.target.value) || 0)))} className={`w-14 py-1.5 text-center text-xs font-semibold text-amber-400 tabular ${inputCls}`} />
-                    <label className="flex items-center gap-1 text-[11px] text-zinc-400"><input type="checkbox" checked={!!it.isAutoSync} onChange={e => upd(gk, i, 'isAutoSync', e.target.checked)} />Oto</label>
-                    <button onClick={() => onChange({ ...perfConfig, [gk]: (perfConfig[gk] || []).filter((_, j) => j !== i) })} className="text-zinc-500 hover:text-red-400 text-xs px-1">✕</button>
+                    <input type="number" value={it.weight} onChange={e => upd(gk, i, 'weight', Math.max(0, Math.min(100, Number(e.target.value) || 0)))} className={`w-14 py-1.5 text-center text-xs font-bold text-amber-300 tabular ${inputCls}`} />
+                    <label className="flex items-center gap-1 text-[11px] text-slate-300"><input type="checkbox" checked={!!it.isAutoSync} onChange={e => upd(gk, i, 'isAutoSync', e.target.checked)} />Oto</label>
+                    <button onClick={() => onChange({ ...perfConfig, [gk]: (perfConfig[gk] || []).filter((_, j) => j !== i) })} className="text-slate-400 hover:text-rose-400 text-xs px-1">✕</button>
                 </div>
             ))}
-            <button onClick={() => onChange({ ...perfConfig, [gk]: [...(perfConfig[gk] || []), { id: 'k_' + Date.now(), label: 'Yeni Kalem', weight: 25, isAutoSync: false }] })} className="w-full py-1.5 border border-dashed border-white/[0.14] text-zinc-400 hover:text-blue-400 rounded-lg text-xs">+ Kalem Ekle</button>
+            <button onClick={() => onChange({ ...perfConfig, [gk]: [...(perfConfig[gk] || []), { id: 'k_' + Date.now(), label: 'Yeni Kalem', weight: 25, isAutoSync: false }] })} className="w-full py-1.5 border border-dashed border-slate-500 text-slate-300 hover:text-sky-300 rounded-lg text-xs">+ Kalem Ekle</button>
         </div>
     );
     return (
         <div className="space-y-3">
-            <div className="flex justify-end"><button onClick={onResetDefault} className="text-xs text-zinc-400 hover:text-white px-2.5 py-1 rounded bg-white/[0.05]">Varsayılana Dön</button></div>
+            <div className="flex justify-end"><button onClick={onResetDefault} className="text-xs text-slate-200 hover:text-white px-2.5 py-1 rounded bg-slate-700">Varsayılana Dön</button></div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">{grp('perf1Title', 'perf1Items', p1)}{grp('perf2Title', 'perf2Items', p2)}</div>
         </div>
     );
@@ -953,20 +964,20 @@ function AuthScreen() {
         (isLogin ? auth.signInWithEmailAndPassword(email, password) : auth.createUserWithEmailAndPassword(email, password)).catch(err => setError(err.message)).finally(() => setLoading(false));
     };
     return (
-        <div className="min-h-screen flex items-center justify-center p-4 bg-[#09090b]">
-            <div className="bg-[#111116] border border-white/[0.08] rounded-2xl shadow-2xl p-8 w-full max-w-sm fade-in">
+        <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-b from-[#0f1f40] to-[#161c28]">
+            <div className="bg-[#1e2636] border border-slate-600/80 rounded-2xl shadow-2xl p-8 w-full max-w-sm fade-in">
                 <div className="flex flex-col items-center mb-6">
                     <BrandLogo size="lg" />
-                    <h1 className="text-xl font-semibold text-white mt-4 tracking-tight">Performans Paneli</h1>
-                    <p className="text-xs text-zinc-500 mt-1">{isLogin ? 'Öğretmen hesabınızla giriş yapın' : 'Yeni öğretmen hesabı oluşturun'}</p>
+                    <h1 className="text-xl font-bold text-white mt-4 tracking-tight">Performans Paneli</h1>
+                    <p className="text-xs text-slate-400 mt-1">{isLogin ? 'Öğretmen hesabınızla giriş yapın' : 'Yeni öğretmen hesabı oluşturun'}</p>
                 </div>
                 <form onSubmit={submit} className="space-y-3.5">
-                    <div><label className="block text-xs text-zinc-400 mb-1">E-posta</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} required className={`w-full px-3 py-2.5 text-sm ${inputCls}`} /></div>
-                    <div><label className="block text-xs text-zinc-400 mb-1">Şifre</label><input type="password" value={password} onChange={e => setPassword(e.target.value)} required className={`w-full px-3 py-2.5 text-sm ${inputCls}`} /></div>
+                    <div><label className="block text-xs text-slate-300 mb-1">E-posta</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} required className={`w-full px-3 py-2.5 text-sm ${inputCls}`} /></div>
+                    <div><label className="block text-xs text-slate-300 mb-1">Şifre</label><input type="password" value={password} onChange={e => setPassword(e.target.value)} required className={`w-full px-3 py-2.5 text-sm ${inputCls}`} /></div>
                     {error && <p className="text-rose-400 text-xs text-center">{error}</p>}
                     <button type="submit" disabled={loading} className="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2.5 rounded-xl text-sm transition-colors disabled:opacity-50">{loading ? 'İşleniyor...' : (isLogin ? 'Giriş Yap' : 'Kayıt Ol')}</button>
                 </form>
-                <p className="text-center text-zinc-500 mt-5 text-xs">{isLogin ? 'Hesabınız yok mu? ' : 'Zaten hesabınız var mı? '}<button onClick={() => setIsLogin(!isLogin)} className="text-blue-400 hover:underline font-medium">{isLogin ? 'Kayıt Olun' : 'Giriş Yapın'}</button></p>
+                <p className="text-center text-slate-400 mt-5 text-xs">{isLogin ? 'Hesabınız yok mu? ' : 'Zaten hesabınız var mı? '}<button onClick={() => setIsLogin(!isLogin)} className="text-pink-400 hover:underline font-medium">{isLogin ? 'Kayıt Olun' : 'Giriş Yapın'}</button></p>
             </div>
         </div>
     );
@@ -984,7 +995,6 @@ function PerformancePanel({ user }) {
     const [isLocked, setIsLocked] = useState(false), [toastMsg, setToastMsg] = useState('');
     const [isParsingPdf, setIsParsingPdf] = useState(false), [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
-    // Modallar
     const [isClassPdfOpen, setIsClassPdfOpen] = useState(false);
     const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
     const [newStNo, setNewStNo] = useState(''), [newStName, setNewStName] = useState('');
@@ -995,19 +1005,14 @@ function PerformancePanel({ user }) {
     const [isSaveOpen, setIsSaveOpen] = useState(false), [isDiscardOpen, setIsDiscardOpen] = useState(false), [pendingNav, setPendingNav] = useState(null);
     const [reportMenuOpen, setReportMenuOpen] = useState(false);
 
-    // Global ses dinleyicisi (tüm butonlarda klas klik sesi)
+    useEffect(() => { window.__PP_SOUND_ENABLED = soundEnabled; localStorage.setItem('pp_sound', soundEnabled ? '1' : '0'); }, [soundEnabled]);
     useEffect(() => {
-        window.__PP_SOUND_ENABLED = soundEnabled;
-        localStorage.setItem('pp_sound', soundEnabled ? '1' : '0');
-    }, [soundEnabled]);
-
-    useEffect(() => {
-        const onClick = (e) => {
+        const onClick = e => {
             const btn = e.target.closest('button, select');
             if (!btn || btn.disabled) return;
-            const soundType = btn.getAttribute('data-sound');
-            if (soundType === 'none') return;
-            SoundEngine.play(soundType || 'click');
+            const st = btn.getAttribute('data-sound');
+            if (st === 'none') return;
+            SoundEngine.play(st || 'click');
         };
         document.addEventListener('pointerdown', onClick, { passive: true });
         return () => document.removeEventListener('pointerdown', onClick);
@@ -1071,7 +1076,7 @@ function PerformancePanel({ user }) {
     }, [user]);
 
     const showToast = msg => { setToastMsg(msg); setTimeout(() => setToastMsg(''), 3500); };
-    const guardNav = useCallback(fn => { if (isDirtyRef.current) setPendingNav(() => fn); else fn(); }, []);
+    const guardNav = useCallback(fn => { setReportMenuOpen(false); if (isDirtyRef.current) setPendingNav(() => fn); else fn(); }, []);
 
     const executeSave = useCallback(() => {
         if (!user || !db) return;
@@ -1179,6 +1184,13 @@ function PerformancePanel({ user }) {
         }));
     }, [activeClass, isLocked]);
 
+    const handleBookTitleChange = useCallback((dk, kk, val) => {
+        if (!activeClass || isLocked) return;
+        setClasses(prev => prev.map(cls => String(cls.id) !== String(activeClass.id) ? cls : {
+            ...cls, bookTitles: { ...(cls.bookTitles || newBookTitleStructure), [dk]: { ...(cls.bookTitles?.[dk] || {}), [kk]: val } }
+        }));
+    }, [activeClass, isLocked]);
+
     const handleEokulPdfUpload = async (e, targetClassId = null) => {
         const file = e.target.files[0]; if (!file) return; setIsParsingPdf(true);
         try {
@@ -1212,7 +1224,7 @@ function PerformancePanel({ user }) {
         finally { setIsParsingPdf(false); e.target.value = ''; }
     };
 
-    // PDF RAPOR MOTORU
+    // --- PDF RAPOR MOTORU ---
     const exportHtmlToPdf = (html, fileName, orientation = 'portrait') => {
         const w = orientation === 'landscape' ? 297 : 210, h = orientation === 'landscape' ? 210 : 297;
         const c = document.createElement('div'); c.style.position = 'absolute'; c.style.left = '-9999px'; c.style.width = w + 'mm'; c.innerHTML = html; document.body.appendChild(c);
@@ -1224,9 +1236,22 @@ function PerformancePanel({ user }) {
         run(0);
     };
 
-    const generateSimplePdf = (type) => {
+    const generateClassPdf = (type) => {
         if (!activeClass) return; setIsGeneratingPdf(true); setReportMenuOpen(false);
-        const dk = activeSemester === 1 ? 'donem1' : 'donem2', per = 23, np = Math.ceil(activeClass.students.length / per); let html = '';
+        const dk = activeSemester === 1 ? 'donem1' : 'donem2';
+        if (type === 'detailed') {
+            let html = '';
+            activeClass.students.forEach((st, idx) => {
+                const sc = st.scores?.[dk] || defaultScores;
+                const d1 = Math.round(Math.max(0, Math.min(100, tempSettings.baseScore + ((sc.inClassPlus * tempSettings.inClassPlus + sc.inClassMinus * tempSettings.inClassMinus) * 2))));
+                const d2 = Math.round(Math.max(0, Math.min(100, tempSettings.baseScore + ((sc.homeworkPlus * tempSettings.homeworkPlus + sc.homeworkMinus * tempSettings.homeworkMinus) * 2))));
+                const m1 = distributeCriteriaObj(d1, IN_CLASS_CRITERIA), m2 = distributeCriteriaObj(d2, PERFORMANCE_TASK_CRITERIA);
+                html += `<div style="padding:18mm;background:#fff;color:#000;font-family:sans-serif;box-sizing:border-box;width:210mm;height:297mm"><h2 style="text-align:center;font-size:15px;font-weight:bold">${tempSettings.schoolName || 'OKUL'} — Öğrenci Detay Formu (${activeSemester}. Dönem)</h2><p style="font-size:12px;margin:6mm 0"><b>Öğrenci:</b> ${st.schoolNumber ? `[${st.schoolNumber}] ` : ''}${st.name}</p><h3 style="font-size:12px;font-weight:bold;margin-bottom:3mm">Ders İçi Gözlem (Top: ${d1})</h3><table style="width:100%;border-collapse:collapse;font-size:9.5px;margin-bottom:6mm">${Object.entries(IN_CLASS_CRITERIA).map(([k, { label, max }]) => `<tr><td style="border:1px solid #ccc;padding:5px">${label}</td><td style="border:1px solid #ccc;padding:5px;text-align:center">${max}</td><td style="border:1px solid #ccc;padding:5px;text-align:center;font-weight:bold">${m1[k]}</td></tr>`).join('')}</table><h3 style="font-size:12px;font-weight:bold;margin-bottom:3mm">Performans Ödevi (Top: ${d2})</h3><table style="width:100%;border-collapse:collapse;font-size:9.5px">${Object.entries(PERFORMANCE_TASK_CRITERIA).map(([k, { label, max }]) => `<tr><td style="border:1px solid #ccc;padding:5px">${label}</td><td style="border:1px solid #ccc;padding:5px;text-align:center">${max}</td><td style="border:1px solid #ccc;padding:5px;text-align:center;font-weight:bold">${m2[k]}</td></tr>`).join('')}</table>${idx === activeClass.students.length - 1 ? `<p style="text-align:right;font-size:10px;margin-top:8mm;font-weight:bold">${tempSettings.teacherName || ''}</p>` : ''}</div>`;
+            });
+            exportHtmlToPdf(html, `${activeClass.name}-${activeSemester}D-Detayli.pdf`, 'portrait');
+            return;
+        }
+        const per = 23, np = Math.ceil(activeClass.students.length / per); let html = '';
         for (let i = 0; i < np; i++) {
             const rows = activeClass.students.slice(i * per, (i + 1) * per).map((s, idx) => {
                 const sc = s.scores?.[dk] || defaultScores;
@@ -1239,9 +1264,40 @@ function PerformancePanel({ user }) {
         exportHtmlToPdf(html, `${activeClass.name}-${activeSemester}D-${type}.pdf`, 'portrait');
     };
 
-    const generateSpeakingPdf = () => {
+    const generatePerfPdf = (mode) => {
+        if (!activeClass) return; setIsGeneratingPdf(true);
+        const dk = activeSemester === 1 ? 'donem1' : 'donem2', p1 = activePerfConfig.perf1Items || [], p2 = activePerfConfig.perf2Items || [];
+        const per = mode === 'book' ? 22 : 18, np = Math.ceil(activeClass.students.length / per); let html = '';
+        for (let i = 0; i < np; i++) {
+            const chunk = activeClass.students.slice(i * per, (i + 1) * per);
+            if (mode === 'book') {
+                const bt = activeClass.bookTitles?.[dk] || { kitap1: '', kitap2: '' };
+                const rows = chunk.map((s, idx) => `<tr style="text-align:center"><td style="border:1px solid #ddd;padding:6px">${s.schoolNumber || (i * per + idx + 1)}</td><td style="border:1px solid #ddd;padding:6px;text-align:left">${s.name}</td>${p2.map(it => `<td style="border:1px solid #ddd;padding:6px">${s.assessments?.[dk]?.[it.id] ?? '-'}</td>`).join('')}</tr>`).join('');
+                html += `<div style="box-sizing:border-box;width:210mm;height:297mm;padding:18mm;background:#fff;color:#000;font-family:sans-serif"><h2 style="text-align:center;font-size:14px;font-weight:bold">${tempSettings.schoolName || 'OKUL'} — ${activeClass.name} ${activeSemester}. Dönem Kitap Raporu</h2><p style="text-align:center;font-size:10px;margin:4px 0 10px"><b>1. Kitap:</b> ${bt.kitap1 || '-'} | <b>2. Kitap:</b> ${bt.kitap2 || '-'}</p><table style="width:100%;border-collapse:collapse;font-size:10.5px"><thead><tr style="background:#f1f5f9"><th>No</th><th style="text-align:left;padding:6px">Ad Soyad</th>${p2.map(it => `<th>${it.label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+            } else {
+                const rows = chunk.map((s, idx) => {
+                    const ass = s.assessments?.[dk] || {};
+                    return `<tr style="text-align:center"><td style="border:1px solid #333;padding:4px">${s.schoolNumber || (i * per + idx + 1)}</td><td style="border:1px solid #333;padding:4px;text-align:left">${s.name}</td>${p1.map(it => `<td style="border:1px solid #333">${ass[it.id] ?? '-'}</td>`).join('')}<td style="border:1px solid #333;background:#e0f2fe;font-weight:bold">${calculateDynamicPerfScore(ass, p1) ?? '-'}</td>${p2.map(it => `<td style="border:1px solid #333">${ass[it.id] ?? '-'}</td>`).join('')}<td style="border:1px solid #333;background:#ffedd5;font-weight:bold">${calculateDynamicPerfScore(ass, p2) ?? '-'}</td></tr>`;
+                }).join('');
+                html += `<div style="box-sizing:border-box;width:210mm;height:297mm;padding:15mm;background:#fff;color:#000;font-family:sans-serif"><h2 style="text-align:center;font-size:14px;font-weight:bold;margin-bottom:8px">${tempSettings.schoolName || 'OKUL'} — ${activeClass.name} ${activeSemester}. Dönem Performans Notları</h2><table style="width:100%;border-collapse:collapse;font-size:8.5px"><thead><tr style="background:#f1f5f9"><th>No</th><th style="text-align:left;padding:4px">Öğrenci</th>${p1.map(it => `<th>${it.label}</th>`).join('')}<th style="background:#bae6fd">1. Perf</th>${p2.map(it => `<th>${it.label}</th>`).join('')}<th style="background:#fed7aa">2. Perf</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+            }
+        }
+        exportHtmlToPdf(html, `${activeClass.name}-${activeSemester}D-${mode === 'book' ? 'Kitap' : 'Performans'}.pdf`, 'portrait');
+    };
+
+    const generateSpeakingPdf = (detailed = false) => {
         if (!activeClass) return; setIsGeneratingPdf(true);
         const dk = activeSemester === 1 ? 'donem1' : 'donem2', c1 = getExamSpeakingCriteria(activeClass, dk, 'sinav1'), c2 = getExamSpeakingCriteria(activeClass, dk, 'sinav2');
+        if (detailed) {
+            let html = '';
+            activeClass.students.forEach(st => {
+                const s1 = st.speakingExams?.[dk]?.sinav1 || {}, s2 = st.speakingExams?.[dk]?.sinav2 || {};
+                const t1 = c1.reduce((a, c) => a + (Number(s1[c.id]) || 0), 0), t2 = c2.reduce((a, c) => a + (Number(s2[c.id]) || 0), 0);
+                html += `<div style="padding:15mm;box-sizing:border-box;width:210mm;height:297mm;background:#fff;color:#000;font-family:sans-serif"><h2 style="text-align:center;font-size:14px;font-weight:bold">${tempSettings.schoolName || 'OKUL'} — Konuşma Bireysel Formu (${activeSemester}. Dönem)</h2><p style="font-size:12px;margin:6mm 0"><b>Öğrenci:</b> ${st.schoolNumber ? `[${st.schoolNumber}] ` : ''}${st.name}</p><div style="display:flex;gap:6mm"><div style="flex:1"><h3 style="font-size:11px;font-weight:bold;margin-bottom:3mm">1. Sınav (Top: ${t1})</h3><table style="width:100%;border-collapse:collapse;font-size:9px">${c1.map((c, i) => `<tr><td style="border:1px solid #ccc;padding:5px"><b>K.${i + 1}:</b> ${c.label}</td><td style="border:1px solid #ccc;padding:5px;text-align:center">${c.max}</td><td style="border:1px solid #ccc;padding:5px;text-align:center;font-weight:bold">${s1[c.id] ?? '-'}</td></tr>`).join('')}</table></div><div style="flex:1"><h3 style="font-size:11px;font-weight:bold;margin-bottom:3mm">2. Sınav (Top: ${t2})</h3><table style="width:100%;border-collapse:collapse;font-size:9px">${c2.map((c, i) => `<tr><td style="border:1px solid #ccc;padding:5px"><b>K.${i + 1}:</b> ${c.label}</td><td style="border:1px solid #ccc;padding:5px;text-align:center">${c.max}</td><td style="border:1px solid #ccc;padding:5px;text-align:center;font-weight:bold">${s2[c.id] ?? '-'}</td></tr>`).join('')}</table></div></div></div>`;
+            });
+            exportHtmlToPdf(html, `${activeClass.name}-${activeSemester}D-Konusma-Detay.pdf`, 'portrait');
+            return;
+        }
         const per = 15, np = Math.ceil(activeClass.students.length / per); let html = '';
         for (let i = 0; i < np; i++) {
             const rows = activeClass.students.slice(i * per, (i + 1) * per).map((st, idx) => {
@@ -1252,7 +1308,7 @@ function PerformancePanel({ user }) {
             }).join('');
             html += `<div style="box-sizing:border-box;width:297mm;height:210mm;padding:12mm 15mm;background:#fff;color:#000;font-family:sans-serif"><h2 style="text-align:center;font-size:14px;font-weight:bold;margin-bottom:4mm">${tempSettings.schoolName || 'OKUL'} — ${activeClass.name} ${activeSemester}. Dönem Konuşma Özeti (${i + 1}/${np})</h2><table style="width:100%;border-collapse:collapse;text-align:center;font-size:8.5px"><thead><tr style="background:#e2e8f0"><th rowspan="2" style="border:1px solid #333">No</th><th rowspan="2" style="border:1px solid #333;text-align:left;padding:4px">Ad Soyad</th><th colspan="${c1.length + 1}" style="border:1px solid #333;background:#bae6fd">1. SINAV</th><th colspan="${c2.length + 1}" style="border:1px solid #333;background:#fed7aa">2. SINAV</th><th rowspan="2" style="border:1px solid #333;background:#bbf7d0">ORT</th></tr><tr>${c1.map((_, k) => `<th style="border:1px solid #333">K.${k + 1}</th>`).join('')}<th style="border:1px solid #333;background:#7dd3fc">TOP</th>${c2.map((_, k) => `<th style="border:1px solid #333">K.${k + 1}</th>`).join('')}<th style="border:1px solid #333;background:#fdba74">TOP</th></tr></thead><tbody>${rows}</tbody></table></div>`;
         }
-        exportHtmlToPdf(html, `${activeClass.name}-${activeSemester}D-Konusma.pdf`, 'landscape');
+        exportHtmlToPdf(html, `${activeClass.name}-${activeSemester}D-Konusma-Ozet.pdf`, 'landscape');
     };
 
     const generateExam701515Pdf = () => {
@@ -1301,17 +1357,17 @@ function PerformancePanel({ user }) {
         { id: 'textbook', label: 'Ders Kitabı', short: 'Kitap', icon: 'book' }
     ];
 
-    if (isLoading) return <div className="min-h-screen flex items-center justify-center text-zinc-400 text-sm">Veriler yükleniyor...</div>;
+    if (isLoading) return <div className="min-h-screen flex items-center justify-center text-slate-300 text-sm">Veriler yükleniyor...</div>;
 
     return (
-        <div className="min-h-screen flex bg-[#09090b] text-zinc-100">
-            {/* MASAÜSTÜ SOL MENÜ (Sidebar) */}
-            <aside className="hidden lg:flex lg:flex-col w-60 shrink-0 bg-[#0d0d11] border-r border-white/[0.07] sticky top-0 h-screen select-none">
-                <div className="p-5 flex items-center gap-3 border-b border-white/[0.06]">
+        <div className="min-h-screen flex bg-[#161c28] text-slate-100">
+            {/* LACİVERT SOL MENÜ (Masaüstü) */}
+            <aside className="hidden lg:flex lg:flex-col w-60 shrink-0 bg-[#0d1a35] border-r border-sky-400/20 sticky top-0 h-screen select-none shadow-xl">
+                <div className="p-5 flex items-center gap-3 border-b border-sky-400/15 bg-[#0a152b]">
                     <BrandLogo size="md" />
                     <div className="min-w-0">
-                        <div className="text-sm font-semibold text-white tracking-tight truncate">Performans Paneli</div>
-                        <div className="text-[11px] text-zinc-500 truncate">{tempSettings.branchName || 'Türk Dili ve Edebiyatı'}</div>
+                        <div className="text-sm font-bold text-white tracking-tight truncate">Performans Paneli</div>
+                        <div className="text-[11px] text-sky-300/80 truncate">{tempSettings.branchName || 'Türk Dili ve Edebiyatı'}</div>
                     </div>
                 </div>
 
@@ -1320,96 +1376,87 @@ function PerformancePanel({ user }) {
                         const active = activeView === item.id;
                         return (
                             <button key={item.id} onClick={() => item.id !== activeView && guardNav(() => setActiveView(item.id))}
-                                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${active ? 'bg-blue-500/15 text-blue-300 border border-blue-500/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04] border border-transparent'}`}>
-                                <Icon name={item.icon} size={17} className={active ? 'text-blue-400' : 'text-zinc-500'} />
+                                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${active ? 'bg-blue-600/30 text-white border border-sky-400/45 shadow-md' : 'text-slate-300 hover:text-white hover:bg-white/[0.06] border border-transparent'}`}>
+                                <Icon name={item.icon} size={17} className={active ? 'text-pink-400' : 'text-sky-300/70'} />
                                 <span>{item.label}</span>
                             </button>
                         );
                     })}
                 </nav>
 
-                <div className="p-3 border-t border-white/[0.06] space-y-1">
-                    <button onClick={() => setSoundEnabled(s => !s)} className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]">
+                <div className="p-3 border-t border-sky-400/15 space-y-1">
+                    <button onClick={() => setSoundEnabled(s => !s)} className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.06]">
                         <span className="flex items-center gap-2.5"><Icon name={soundEnabled ? 'volume' : 'mute'} size={15} /><span>Tıklama Sesi</span></span>
-                        <span className={`text-[10px] px-1.5 py-0.5 rounded ${soundEnabled ? 'bg-emerald-500/15 text-emerald-400' : 'bg-white/[0.06] text-zinc-500'}`}>{soundEnabled ? 'Açık' : 'Kapalı'}</span>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${soundEnabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-700 text-slate-400'}`}>{soundEnabled ? 'Açık' : 'Kapalı'}</span>
                     </button>
-                    <button onClick={() => setIsLocked(l => !l)} className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors ${isLocked ? 'bg-amber-500/15 text-amber-300' : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]'}`}>
+                    <button onClick={() => setIsLocked(l => !l)} className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors ${isLocked ? 'bg-amber-500/20 text-amber-300 border border-amber-400/30' : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'}`}>
                         <span className="flex items-center gap-2.5"><Icon name={isLocked ? 'lock' : 'unlock'} size={15} /><span>{isLocked ? 'Kilitli Mod' : 'Kilitle'}</span></span>
                     </button>
-                    <button onClick={() => activeView !== 'settings' && guardNav(() => setActiveView('settings'))} className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium ${activeView === 'settings' ? 'bg-white/[0.08] text-white' : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]'}`}>
+                    <button onClick={() => activeView !== 'settings' && guardNav(() => setActiveView('settings'))} className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium ${activeView === 'settings' ? 'bg-blue-600/30 text-white border border-sky-400/35' : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'}`}>
                         <Icon name="settings" size={15} /><span>Ayarlar</span>
                     </button>
-                    <button onClick={() => guardNav(() => auth.signOut())} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10">
+                    <button onClick={() => guardNav(() => auth.signOut())} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-rose-300 hover:bg-rose-500/15">
                         <Icon name="logout" size={15} /><span>Çıkış</span>
                     </button>
                 </div>
 
-                <div className="p-3.5 border-t border-white/[0.06] flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-full bg-white/[0.08] border border-white/[0.1] flex items-center justify-center text-xs font-semibold text-zinc-200 uppercase shrink-0">{teacherInitials}</div>
+                <div className="p-3.5 border-t border-sky-400/15 bg-[#0a152b] flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-full bg-blue-600/35 border border-sky-400/40 flex items-center justify-center text-xs font-bold text-white uppercase shrink-0">{teacherInitials}</div>
                     <div className="min-w-0">
-                        <div className="text-xs font-medium text-zinc-200 truncate">{tempSettings.teacherName || 'Öğretmen'}</div>
-                        <div className="text-[10px] text-zinc-500 truncate">{tempSettings.schoolName || 'Okul bilgisi girin'}</div>
+                        <div className="text-xs font-semibold text-white truncate">{tempSettings.teacherName || 'Öğretmen'}</div>
+                        <div className="text-[10px] text-sky-200/65 truncate">{tempSettings.schoolName || 'Okul bilgisi girin'}</div>
                     </div>
                 </div>
             </aside>
 
-            {/* ANA İÇERİK ALANI */}
+            {/* ANA ALAN */}
             <div className="flex-1 flex flex-col min-w-0 pb-24 lg:pb-10">
-                {/* ÜST BAŞLIK ÇUBUĞU */}
-                <header className="sticky top-0 z-30 bg-[#09090b]/85 backdrop-blur-md border-b border-white/[0.07] px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2.5">
+                {/* LACİVERT ÜST BAŞLIK ÇUBUĞU */}
+                <header className="sticky top-0 z-30 bg-gradient-to-r from-[#0f1f40] via-[#132852] to-[#0f1f40] border-b border-sky-400/25 shadow-lg px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 sm:gap-3.5">
                         <div className="lg:hidden"><BrandLogo size="sm" /></div>
-                        <h2 className="text-base sm:text-xl font-semibold text-white tracking-tight">
+                        <h2 className="text-base sm:text-xl font-bold text-white tracking-tight">
                             {activeView === 'settings' ? 'Ayarlar' : (activeClass ? `${activeClass.name} Sınıfı` : 'Performans Paneli')}
                         </h2>
                         {activeView !== 'settings' && activeView !== 'textbook' && (
-                            <div className="inline-flex bg-[#141419] p-0.5 rounded-lg border border-white/[0.08]">
+                            <div className="inline-flex bg-[#0a152b] p-0.5 rounded-lg border border-sky-400/25">
                                 {[1, 2].map(s => (
                                     <button key={s} onClick={() => s !== activeSemester && guardNav(() => setActiveSemester(s))}
-                                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${activeSemester === s ? 'bg-white/[0.12] text-white' : 'text-zinc-500 hover:text-zinc-300'}`}>{s}. Dönem</button>
+                                        className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${activeSemester === s ? 'bg-blue-600 text-white shadow' : 'text-sky-200/70 hover:text-white'}`}>{s}. Dönem</button>
                                 ))}
                             </div>
                         )}
                     </div>
 
                     <div className="flex items-center gap-2">
-                        {activeView !== 'settings' && activeView !== 'textbook' && (
-                            <div className="relative hidden sm:block">
-                                <Icon name="search" size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
-                                <input type="text" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Öğrenci ara..." className={`pl-8 pr-3 py-1.5 w-44 md:w-56 text-xs ${inputCls}`} />
-                            </div>
-                        )}
-
                         <button type="button" disabled={isLocked} onClick={() => setIsClassPdfOpen(true)}
-                            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#141419] hover:bg-[#1c1c24] border border-white/[0.1] text-zinc-200 inline-flex items-center gap-1.5 disabled:opacity-40">
-                            <Icon name="plus" size={14} /><span className="hidden sm:inline">Sınıf / PDF</span>
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1b3161] hover:bg-[#233e78] border border-sky-400/35 text-white inline-flex items-center gap-1.5 disabled:opacity-40 shadow-sm">
+                            <Icon name="plus" size={14} /><span>Sınıf / PDF</span>
                         </button>
 
-                        {/* Mobil hızlı araçlar (Ses / Kilit / Ayar) */}
-                        <button type="button" onClick={() => setSoundEnabled(s => !s)} className="lg:hidden p-1.5 rounded-lg bg-[#141419] border border-white/[0.08] text-zinc-400" title="Ses"><Icon name={soundEnabled ? 'volume' : 'mute'} size={15} /></button>
-                        <button type="button" onClick={() => setIsLocked(l => !l)} className={`lg:hidden p-1.5 rounded-lg border ${isLocked ? 'bg-amber-500/20 border-amber-500/40 text-amber-300' : 'bg-[#141419] border-white/[0.08] text-zinc-400'}`} title="Kilitle"><Icon name={isLocked ? 'lock' : 'unlock'} size={15} /></button>
-                        <button type="button" onClick={() => guardNav(() => setActiveView(activeView === 'settings' ? 'classes' : 'settings'))} className={`lg:hidden p-1.5 rounded-lg border ${activeView === 'settings' ? 'bg-blue-500/20 border-blue-500/40 text-blue-300' : 'bg-[#141419] border-white/[0.08] text-zinc-400'}`} title="Ayarlar"><Icon name="settings" size={15} /></button>
+                        <button type="button" onClick={() => setSoundEnabled(s => !s)} className="lg:hidden p-1.5 rounded-lg bg-[#1b3161] border border-sky-400/30 text-sky-200" title="Ses"><Icon name={soundEnabled ? 'volume' : 'mute'} size={15} /></button>
+                        <button type="button" onClick={() => setIsLocked(l => !l)} className={`lg:hidden p-1.5 rounded-lg border ${isLocked ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-[#1b3161] border-sky-400/30 text-sky-200'}`} title="Kilitle"><Icon name={isLocked ? 'lock' : 'unlock'} size={15} /></button>
+                        <button type="button" onClick={() => guardNav(() => setActiveView(activeView === 'settings' ? 'classes' : 'settings'))} className={`lg:hidden p-1.5 rounded-lg border ${activeView === 'settings' ? 'bg-pink-500/30 border-pink-400 text-white' : 'bg-[#1b3161] border-sky-400/30 text-sky-200'}`} title="Ayarlar"><Icon name="settings" size={15} /></button>
 
                         <button type="button" disabled={!hasUnsaved} onClick={() => setIsSaveOpen(true)}
-                            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${hasUnsaved ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-[0_0_20px_rgba(16,185,129,0.3)]' : 'bg-[#141419] border border-white/[0.07] text-zinc-500 cursor-default'}`}>
+                            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all ${hasUnsaved ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-[0_0_18px_rgba(16,185,129,0.4)]' : 'bg-[#0a152b] border border-sky-400/20 text-sky-200/50 cursor-default'}`}>
                             <Icon name="check" size={14} /><span>{hasUnsaved ? `Kaydet (${pendingChanges.length})` : 'Kayıtlı'}</span>
                         </button>
                     </div>
                 </header>
 
-                {/* TOAST BİLDİRİMİ */}
                 {toastMsg && (
-                    <div className="fixed top-16 right-4 z-50 bg-[#16161d] border border-emerald-500/40 text-emerald-300 text-xs font-medium px-3.5 py-2 rounded-xl shadow-2xl fade-in">{toastMsg}</div>
+                    <div className="fixed top-16 right-4 z-50 bg-[#102040] border border-pink-400/60 text-pink-200 text-xs font-semibold px-3.5 py-2 rounded-xl shadow-2xl fade-in">{toastMsg}</div>
                 )}
 
                 {isLocked && (
-                    <div className="mx-3 sm:mx-6 mt-3 px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex justify-between items-center">
+                    <div className="mx-3 sm:mx-6 mt-3 px-4 py-2 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs flex justify-between items-center">
                         <span>Kilitli mod aktif — notlar yanlışlıkla değişmeye karşı korunuyor.</span>
-                        <button onClick={() => setIsLocked(false)} className="underline font-semibold ml-2">Kilidi Aç</button>
+                        <button onClick={() => setIsLocked(false)} className="underline font-bold ml-2">Kilidi Aç</button>
                     </div>
                 )}
 
-                {/* SAYFA İÇERİĞİ */}
+                {/* ANTRASİT ANA İÇERİK ALANI */}
                 <main className="flex-1 p-3 sm:p-6 max-w-6xl w-full mx-auto">
 
                     {/* 1. SÖZLÜ & SINIF */}
@@ -1417,62 +1464,68 @@ function PerformancePanel({ user }) {
                         <div className="fade-in">
                             <ClassPillBar classes={classes} activeClassId={activeClass?.id} onSelectClass={handleSelectClass} onReorderClasses={handleReorderClasses} onAutoSortClasses={handleAutoSortClasses} isLocked={isLocked} />
 
-                            <div className="sm:hidden mb-3 relative">
-                                <Icon name="search" size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-                                <input type="text" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Öğrenci ara..." className={`w-full pl-8 pr-3 py-2 text-xs ${inputCls}`} />
-                            </div>
-
                             {activeClass ? (
-                                <div className="bg-[#111116] border border-white/[0.08] rounded-2xl overflow-hidden shadow-xl">
-                                    <div className="hidden lg:grid grid-cols-12 gap-3 px-5 py-3 bg-[#15151b] border-b border-white/[0.07] text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                                        <div className="col-span-4 flex items-center gap-3"><span className="w-9">NO</span><span>ÖĞRENCİ</span></div>
-                                        <div className="col-span-3 text-center">SINIF İÇİ (+ / −)</div>
-                                        <div className="col-span-3 text-center">ÖDEV (+ / −)</div>
-                                        <div className="col-span-1 text-center">NOT</div>
-                                        <div className="col-span-1 text-center">SÖZLÜ</div>
-                                    </div>
-
-                                    {filteredStudents.length === 0 ? (
-                                        <div className="py-16 text-center text-sm text-zinc-500">Öğrenci bulunamadı. Yukarıdan <b>Sınıf / PDF</b> ile liste ekleyebilirsiniz.</div>
-                                    ) : (
-                                        <div>
-                                            {filteredStudents.map(st => (
-                                                <StudentTableRow key={st.id} student={st} scores={st.scores?.[dk] || defaultScores}
-                                                    onUpdateScore={updateScore} onManualChange={manualScore}
-                                                    onDelete={setStudentToDelete} onOpenNotes={setNoteStudent}
-                                                    onOpenEdit={setEditingStudent} onOpenTransfer={setTransferStudent}
-                                                    calculateGrade={calculateGrade} isLocked={isLocked} />
-                                            ))}
-                                        </div>
-                                    )}
-
-                                    <div className="px-4 sm:px-5 py-3 bg-[#14141a] border-t border-white/[0.07] flex flex-wrap justify-between items-center gap-3 text-xs">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <button disabled={isLocked} onClick={() => setIsAddStudentOpen(true)} className="text-zinc-300 hover:text-white inline-flex items-center gap-1.5 font-medium px-2.5 py-1.5 rounded-lg hover:bg-white/[0.06] disabled:opacity-40">
-                                                <Icon name="plus" size={14} /><span>Yeni Öğrenci Ekle</span>
-                                            </button>
-                                            <div className="relative">
-                                                <button onClick={() => setReportMenuOpen(o => !o)} disabled={isGeneratingPdf} className="text-zinc-400 hover:text-white inline-flex items-center gap-1.5 font-medium px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07]">
-                                                    <Icon name="download" size={13} /><span>PDF Rapor</span>
+                                <Fragment>
+                                    {/* ÜSTTE: ARAMA + YENİ ÖĞRENCİ + RAPOR ALMA */}
+                                    <ListActionBar
+                                        searchTerm={searchTerm}
+                                        onSearchChange={setSearchTerm}
+                                        totalCount={activeClass.students.length}
+                                        filteredCount={filteredStudents.length}
+                                        rightActions={
+                                            <Fragment>
+                                                <button disabled={isLocked} onClick={() => setIsAddStudentOpen(true)} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white inline-flex items-center gap-1.5 disabled:opacity-40 shadow-sm">
+                                                    <Icon name="plus" size={14} /><span>Öğrenci Ekle</span>
                                                 </button>
-                                                {reportMenuOpen && (
-                                                    <div className="absolute left-0 bottom-10 w-44 bg-[#181820] border border-white/[0.12] rounded-xl shadow-2xl p-1 z-30 fade-in">
-                                                        <button onClick={() => generateSimplePdf('sozlu')} className="w-full text-left px-3 py-2 text-xs text-zinc-200 hover:bg-white/[0.08] rounded-lg">Sözlü Not Raporu</button>
-                                                        <button onClick={() => generateSimplePdf('plusminus')} className="w-full text-left px-3 py-2 text-xs text-zinc-200 hover:bg-white/[0.08] rounded-lg">Artı / Eksi Raporu</button>
-                                                    </div>
-                                                )}
-                                            </div>
+                                                <div className="relative">
+                                                    <button onClick={() => setReportMenuOpen(o => !o)} disabled={isGeneratingPdf} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0f1f40] hover:bg-[#172f61] border border-sky-400/45 text-sky-200 inline-flex items-center gap-1.5 shadow-sm">
+                                                        <Icon name="download" size={14} /><span>{isGeneratingPdf ? 'Hazırlanıyor...' : 'Rapor Al (PDF) ▾'}</span>
+                                                    </button>
+                                                    {reportMenuOpen && (
+                                                        <div className="absolute right-0 top-10 w-48 bg-[#102040] border border-sky-400/40 rounded-xl shadow-2xl p-1.5 z-40 fade-in">
+                                                            <button onClick={() => generateClassPdf('sozlu')} className="w-full text-left px-3 py-2 text-xs font-medium text-slate-100 hover:bg-blue-600 rounded-lg">Sözlü Not Raporu</button>
+                                                            <button onClick={() => generateClassPdf('plusminus')} className="w-full text-left px-3 py-2 text-xs font-medium text-slate-100 hover:bg-blue-600 rounded-lg">Artı / Eksi Raporu</button>
+                                                            <button onClick={() => generateClassPdf('detailed')} className="w-full text-left px-3 py-2 text-xs font-medium text-slate-100 hover:bg-blue-600 rounded-lg">Detaylı Gözlem Formu</button>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </Fragment>
+                                        }
+                                    />
+
+                                    <div className="bg-[#1e2636] border border-slate-600/80 rounded-2xl overflow-hidden shadow-xl">
+                                        <div className="hidden lg:grid grid-cols-12 gap-3 px-5 py-3 bg-[#152036] border-b border-slate-600/80 text-[11px] font-bold uppercase tracking-wider text-sky-200/80">
+                                            <div className="col-span-4 flex items-center gap-2.5"><span className="w-10">NO</span><span>ÖĞRENCİ</span></div>
+                                            <div className="col-span-3 text-center">SINIF İÇİ (+ / −)</div>
+                                            <div className="col-span-3 text-center">ÖDEV (+ / −)</div>
+                                            <div className="col-span-1 text-center">NOT</div>
+                                            <div className="col-span-1 text-center text-pink-300">SÖZLÜ</div>
                                         </div>
-                                        <div className="flex items-center gap-4 text-zinc-400 tabular">
-                                            <span>Toplam <b className="text-zinc-200">{activeClass.students.length}</b> Öğrenci</span>
-                                            {classAverage && <span>Sınıf Ortalaması: <b className="text-white">{classAverage}</b></span>}
+
+                                        {filteredStudents.length === 0 ? (
+                                            <div className="py-16 text-center text-sm text-slate-400">Öğrenci bulunamadı.</div>
+                                        ) : (
+                                            <div>
+                                                {filteredStudents.map(st => (
+                                                    <StudentTableRow key={st.id} student={st} scores={st.scores?.[dk] || defaultScores}
+                                                        onUpdateScore={updateScore} onManualChange={manualScore}
+                                                        onDelete={setStudentToDelete} onOpenNotes={setNoteStudent}
+                                                        onOpenEdit={setEditingStudent} onOpenTransfer={setTransferStudent}
+                                                        calculateGrade={calculateGrade} isLocked={isLocked} />
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        <div className="px-4 sm:px-5 py-3 bg-[#152036] border-t border-slate-600/70 flex flex-wrap justify-between items-center gap-3 text-xs text-slate-300 tabular">
+                                            <span>{activeClass.name} Sınıfı • Toplam <b className="text-white">{activeClass.students.length}</b> Öğrenci</span>
+                                            {classAverage && <span>Sınıf Ortalaması: <b className="neon-pink text-sm ml-1">{classAverage}</b></span>}
                                         </div>
                                     </div>
-                                </div>
+                                </Fragment>
                             ) : (
-                                <div className="bg-[#111116] border border-white/[0.07] rounded-2xl p-14 text-center">
-                                    <p className="text-zinc-400 text-sm mb-4">Henüz kayıtlı bir sınıf yok.</p>
-                                    <button onClick={() => setIsClassPdfOpen(true)} className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-medium">+ e-Okul PDF ile Başla</button>
+                                <div className="bg-[#1e2636] border border-slate-600/70 rounded-2xl p-14 text-center">
+                                    <p className="text-slate-300 text-sm mb-4">Henüz kayıtlı bir sınıf yok.</p>
+                                    <button onClick={() => setIsClassPdfOpen(true)} className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-semibold">+ e-Okul PDF ile Başla</button>
                                 </div>
                             )}
                         </div>
@@ -1480,15 +1533,22 @@ function PerformancePanel({ user }) {
 
                     {/* 2. SINAVLAR (70-15-15) */}
                     {activeView === 'exams-701515' && (
-                        <div className="fade-in space-y-3">
+                        <div className="fade-in">
                             <ClassPillBar classes={classes} activeClassId={activeClass?.id} onSelectClass={handleSelectClass} onReorderClasses={handleReorderClasses} onAutoSortClasses={handleAutoSortClasses} isLocked={isLocked} />
                             {activeClass && (
                                 <Fragment>
-                                    <div className="flex justify-between items-center text-xs text-zinc-400 pb-1">
-                                        <span>Yazılı (%70) + Dinleme (%15) + Konuşma (%15) = e-Okul Sınav Notu</span>
-                                        <button onClick={generateExam701515Pdf} disabled={isGeneratingPdf} className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-zinc-200 font-medium inline-flex items-center gap-1.5"><Icon name="download" size={13} /><span>PDF Çizelge</span></button>
-                                    </div>
-                                    <div className="space-y-2.5">
+                                    <ListActionBar
+                                        searchTerm={searchTerm}
+                                        onSearchChange={setSearchTerm}
+                                        totalCount={activeClass.students.length}
+                                        filteredCount={filteredStudents.length}
+                                        rightActions={
+                                            <button onClick={generateExam701515Pdf} disabled={isGeneratingPdf} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0f1f40] hover:bg-[#172f61] border border-sky-400/45 text-sky-200 inline-flex items-center gap-1.5">
+                                                <Icon name="download" size={14} /><span>Sınav Çizelgesi (PDF)</span>
+                                            </button>
+                                        }
+                                    />
+                                    <div className="space-y-3">
                                         {filteredStudents.map(st => {
                                             const w = st.writtenExams?.[dk] || { sinav1: {}, sinav2: {} };
                                             const c1 = getExamSpeakingCriteria(activeClass, dk, 'sinav1'), c2 = getExamSpeakingCriteria(activeClass, dk, 'sinav2');
@@ -1497,19 +1557,19 @@ function PerformancePanel({ user }) {
                                             const k1 = h1 ? c1.reduce((a, c) => a + (Number(s1[c.id]) || 0), 0) : null, k2 = h2 ? c2.reduce((a, c) => a + (Number(s2[c.id]) || 0), 0) : null;
                                             const t1 = calculateCombinedExamGrade(w.sinav1?.yazili, w.sinav1?.dinleme, k1), t2 = calculateCombinedExamGrade(w.sinav2?.yazili, w.sinav2?.dinleme, k2);
                                             return (
-                                                <div key={st.id} className="bg-[#111116] border border-white/[0.07] rounded-2xl p-4">
-                                                    <div className="flex justify-between items-center pb-3 mb-3 border-b border-white/[0.06]">
-                                                        <div className="text-sm font-medium text-white"><span className="text-zinc-500 mr-2 tabular">{st.schoolNumber || '—'}</span>{st.name}</div>
-                                                        {(t1 != null || t2 != null) && <span className="text-xs text-zinc-400">Ort: <b className="text-emerald-400 text-sm tabular">{t1 != null && t2 != null ? Math.round((t1 + t2) / 2) : (t1 ?? t2)}</b></span>}
+                                                <div key={st.id} className="bg-[#1e2636] border border-slate-600/80 rounded-2xl p-4 shadow-md">
+                                                    <div className="flex justify-between items-center pb-3 mb-3 border-b border-slate-700">
+                                                        <div className="text-sm font-semibold text-white"><span className="text-amber-300 mr-2 tabular">[{st.schoolNumber || '—'}]</span>{st.name}</div>
+                                                        {(t1 != null || t2 != null) && <span className="text-xs text-slate-300">Dönem Ort: <b className="neon-pink text-base ml-1 tabular">{t1 != null && t2 != null ? Math.round((t1 + t2) / 2) : (t1 ?? t2)}</b></span>}
                                                     </div>
                                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                                        {[['sinav1', '1. Sınav', t1, k1, h1, 1], ['sinav2', '2. Sınav', t2, k2, h2, 2]].map(([sk, title, tot, kv, hv, num]) => (
-                                                            <div key={sk} className="bg-[#15151c] border border-white/[0.06] rounded-xl p-3 space-y-2">
-                                                                <div className="flex justify-between items-center pb-1.5 border-b border-white/[0.06]"><span className="text-xs font-semibold text-zinc-300">{title}</span><span className="text-lg font-bold text-emerald-400 tabular">{tot ?? '—'}</span></div>
-                                                                <div className="flex justify-between items-center text-xs"><span className="text-zinc-400">Yazılı (%70)</span><input type="number" placeholder="—" disabled={isLocked} value={w[sk]?.yazili ?? ''} onChange={e => handleExamPartChange(st.id, dk, sk, 'yazili', e.target.value)} className={`w-16 py-1 text-center text-sm font-semibold tabular ${inputCls}`} /></div>
-                                                                <div className="flex justify-between items-center text-xs"><span className="text-zinc-400">Dinleme (%15)</span><input type="number" placeholder="—" disabled={isLocked} value={w[sk]?.dinleme ?? ''} onChange={e => handleExamPartChange(st.id, dk, sk, 'dinleme', e.target.value)} className={`w-16 py-1 text-center text-sm font-semibold tabular ${inputCls}`} /></div>
-                                                                <div className="flex justify-between items-center text-xs pt-1 border-t border-white/[0.05]">
-                                                                    <div className="flex items-center gap-2"><span className="text-zinc-400">Konuşma (%15)</span><button disabled={isLocked} onClick={() => handleOpenSpeakingModal(st, activeSemester, num)} className="text-[11px] text-blue-400 hover:underline disabled:opacity-40">Kriterler</button></div>
+                                                        {[['sinav1', '1. Sınav (e-Okul)', t1, k1, h1, 1], ['sinav2', '2. Sınav (e-Okul)', t2, k2, h2, 2]].map(([sk, title, tot, kv, hv, num]) => (
+                                                            <div key={sk} className="bg-[#151e2e] border border-slate-600/70 rounded-xl p-3.5 space-y-2.5">
+                                                                <div className="flex justify-between items-center pb-2 border-b border-slate-700"><span className="text-xs font-bold text-sky-300">{title}</span><span className="text-2xl font-bold neon-pink tabular">{tot ?? '—'}</span></div>
+                                                                <div className="flex justify-between items-center text-xs sm:text-sm"><span className="text-slate-300">Yazılı Yoklama (%70)</span><input type="number" placeholder="—" disabled={isLocked} value={w[sk]?.yazili ?? ''} onChange={e => handleExamPartChange(st.id, dk, sk, 'yazili', e.target.value)} className={`w-16 py-1 text-center text-sm font-semibold tabular ${inputCls}`} /></div>
+                                                                <div className="flex justify-between items-center text-xs sm:text-sm"><span className="text-slate-300">Dinleme Sınavı (%15)</span><input type="number" placeholder="—" disabled={isLocked} value={w[sk]?.dinleme ?? ''} onChange={e => handleExamPartChange(st.id, dk, sk, 'dinleme', e.target.value)} className={`w-16 py-1 text-center text-sm font-semibold tabular ${inputCls}`} /></div>
+                                                                <div className="flex justify-between items-center text-xs sm:text-sm pt-1.5 border-t border-slate-700/70">
+                                                                    <div className="flex items-center gap-2"><span className="text-slate-300">Konuşma (%15)</span><button disabled={isLocked} onClick={() => handleOpenSpeakingModal(st, activeSemester, num)} className="text-[11px] px-2 py-0.5 rounded bg-blue-600/30 border border-sky-400/40 text-sky-200 hover:bg-blue-600 disabled:opacity-40">Kriterler</button></div>
                                                                     <QuickSpeakingScoreInput className="w-16" disabled={isLocked} totalScore={kv ?? 0} hasScore={hv} onQuickDistribute={v => handleQuickSpeaking(st.id, activeSemester, num, v)} />
                                                                 </div>
                                                             </div>
@@ -1526,24 +1586,40 @@ function PerformancePanel({ user }) {
 
                     {/* 3. PERFORMANS */}
                     {activeView === 'assessments' && (
-                        <div className="fade-in space-y-3">
+                        <div className="fade-in">
                             <ClassPillBar classes={classes} activeClassId={activeClass?.id} onSelectClass={handleSelectClass} onReorderClasses={handleReorderClasses} onAutoSortClasses={handleAutoSortClasses} isLocked={isLocked} />
                             {activeClass && (
                                 <Fragment>
-                                    <div className="flex justify-end"><button disabled={isLocked} onClick={() => setIsPerfCfgOpen(true)} className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white/[0.06] hover:bg-white/[0.1] text-zinc-200 disabled:opacity-40">Kalemleri & Yüzdeleri Ayarla</button></div>
-                                    <div className="space-y-2.5">
+                                    <ListActionBar
+                                        searchTerm={searchTerm}
+                                        onSearchChange={setSearchTerm}
+                                        totalCount={activeClass.students.length}
+                                        filteredCount={filteredStudents.length}
+                                        rightActions={
+                                            <Fragment>
+                                                <button disabled={isLocked} onClick={() => setIsPerfCfgOpen(true)} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600/25 border border-amber-400/45 text-amber-200 hover:bg-amber-600 hover:text-white disabled:opacity-40">Kalemleri Ayarla</button>
+                                                <button onClick={() => generatePerfPdf('book')} disabled={isGeneratingPdf} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0f1f40] hover:bg-[#172f61] border border-sky-400/45 text-sky-200 inline-flex items-center gap-1.5"><Icon name="download" size={13} /><span>Kitap PDF</span></button>
+                                                <button onClick={() => generatePerfPdf('perf')} disabled={isGeneratingPdf} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0f1f40] hover:bg-[#172f61] border border-sky-400/45 text-sky-200 inline-flex items-center gap-1.5"><Icon name="download" size={13} /><span>Performans PDF</span></button>
+                                            </Fragment>
+                                        }
+                                    />
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3.5 bg-[#1e2636] border border-slate-600/70 rounded-xl p-3">
+                                        <div><label className="block text-[11px] text-slate-400 mb-1">1. Kitap / Görev Adı</label><input disabled={isLocked} type="text" value={activeClass.bookTitles?.[dk]?.kitap1 || ''} onChange={e => handleBookTitleChange(dk, 'kitap1', e.target.value)} placeholder="1. kitap adını yazın..." className={`w-full px-3 py-1.5 text-xs sm:text-sm ${inputCls}`} /></div>
+                                        <div><label className="block text-[11px] text-slate-400 mb-1">2. Kitap / Görev Adı</label><input disabled={isLocked} type="text" value={activeClass.bookTitles?.[dk]?.kitap2 || ''} onChange={e => handleBookTitleChange(dk, 'kitap2', e.target.value)} placeholder="2. kitap adını yazın..." className={`w-full px-3 py-1.5 text-xs sm:text-sm ${inputCls}`} /></div>
+                                    </div>
+                                    <div className="space-y-3">
                                         {filteredStudents.map(st => {
                                             const ass = st.assessments?.[dk] || {}, p1 = activePerfConfig.perf1Items || [], p2 = activePerfConfig.perf2Items || [];
                                             return (
-                                                <div key={st.id} className="bg-[#111116] border border-white/[0.07] rounded-2xl p-4">
-                                                    <div className="text-sm font-medium text-white pb-3 mb-3 border-b border-white/[0.06]"><span className="text-zinc-500 mr-2 tabular">{st.schoolNumber || '—'}</span>{st.name}</div>
+                                                <div key={st.id} className="bg-[#1e2636] border border-slate-600/80 rounded-2xl p-4 shadow-md">
+                                                    <div className="text-sm font-semibold text-white pb-3 mb-3 border-b border-slate-700"><span className="text-amber-300 mr-2 tabular">[{st.schoolNumber || '—'}]</span>{st.name}</div>
                                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                                         {[[activePerfConfig.perf1Title, p1], [activePerfConfig.perf2Title, p2]].map(([title, items], gi) => (
-                                                            <div key={gi} className="bg-[#15151c] border border-white/[0.06] rounded-xl p-3 space-y-2">
-                                                                <div className="flex justify-between items-center pb-1.5 border-b border-white/[0.06]"><span className="text-xs font-semibold text-zinc-300">{title}</span><span className="text-lg font-bold text-sky-400 tabular">{calculateDynamicPerfScore(ass, items) ?? '—'}</span></div>
+                                                            <div key={gi} className="bg-[#151e2e] border border-slate-600/70 rounded-xl p-3.5 space-y-2.5">
+                                                                <div className="flex justify-between items-center pb-2 border-b border-slate-700"><span className="text-xs font-bold text-sky-300">{title}</span><span className="text-2xl font-bold neon-pink tabular">{calculateDynamicPerfScore(ass, items) ?? '—'}</span></div>
                                                                 {items.map(it => (
-                                                                    <div key={it.id} className="flex justify-between items-center text-xs">
-                                                                        <span className="text-zinc-400">{it.label} <span className="text-zinc-600">(%{it.weight})</span></span>
+                                                                    <div key={it.id} className="flex justify-between items-center text-xs sm:text-sm">
+                                                                        <span className="text-slate-300">{it.label} <span className="text-slate-400 text-xs">(%{it.weight})</span></span>
                                                                         <input type="number" placeholder="—" disabled={isLocked} value={ass[it.id] ?? ''} onChange={e => handleAssessmentChange(st.id, dk, it.id, e.target.value)} className={`w-16 py-1 text-center text-sm font-semibold tabular ${inputCls}`} />
                                                                     </div>
                                                                 ))}
@@ -1561,29 +1637,38 @@ function PerformancePanel({ user }) {
 
                     {/* 4. KONUŞMA SINAVI */}
                     {activeView === 'speaking-exam' && (
-                        <div className="fade-in space-y-3">
+                        <div className="fade-in">
                             <ClassPillBar classes={classes} activeClassId={activeClass?.id} onSelectClass={handleSelectClass} onReorderClasses={handleReorderClasses} onAutoSortClasses={handleAutoSortClasses} isLocked={isLocked} />
                             {activeClass && (
                                 <Fragment>
-                                    <div className="flex flex-wrap justify-end gap-2">
-                                        <button disabled={isLocked} onClick={() => setIsCriteriaOpen(true)} className="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 border border-amber-500/30 text-amber-300 hover:bg-amber-500/25 disabled:opacity-40">Kriterler & Şablonlar</button>
-                                        <button onClick={generateSpeakingPdf} disabled={isGeneratingPdf} className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white/[0.06] hover:bg-white/[0.1] text-zinc-200 inline-flex items-center gap-1.5"><Icon name="download" size={13} /><span>Özet PDF</span></button>
-                                    </div>
-                                    <div className="bg-[#111116] border border-white/[0.08] rounded-2xl overflow-hidden">
+                                    <ListActionBar
+                                        searchTerm={searchTerm}
+                                        onSearchChange={setSearchTerm}
+                                        totalCount={activeClass.students.length}
+                                        filteredCount={filteredStudents.length}
+                                        rightActions={
+                                            <Fragment>
+                                                <button disabled={isLocked} onClick={() => setIsCriteriaOpen(true)} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600/25 border border-amber-400/45 text-amber-200 hover:bg-amber-600 hover:text-white disabled:opacity-40">Kriterler & Şablonlar</button>
+                                                <button onClick={() => generateSpeakingPdf(false)} disabled={isGeneratingPdf} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0f1f40] hover:bg-[#172f61] border border-sky-400/45 text-sky-200 inline-flex items-center gap-1.5"><Icon name="download" size={13} /><span>Özet PDF</span></button>
+                                                <button onClick={() => generateSpeakingPdf(true)} disabled={isGeneratingPdf} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0f1f40] hover:bg-[#172f61] border border-sky-400/45 text-sky-200 inline-flex items-center gap-1.5"><Icon name="download" size={13} /><span>Bireysel PDF</span></button>
+                                            </Fragment>
+                                        }
+                                    />
+                                    <div className="bg-[#1e2636] border border-slate-600/80 rounded-2xl overflow-hidden shadow-xl">
                                         {filteredStudents.map(st => {
                                             const c1 = getExamSpeakingCriteria(activeClass, dk, 'sinav1'), c2 = getExamSpeakingCriteria(activeClass, dk, 'sinav2');
                                             const s1 = st.speakingExams?.[dk]?.sinav1, s2 = st.speakingExams?.[dk]?.sinav2;
                                             const h1 = !!(s1 && Object.values(s1).some(v => v != null && v !== '')), h2 = !!(s2 && Object.values(s2).some(v => v != null && v !== ''));
                                             const t1 = h1 ? c1.reduce((a, c) => a + (Number(s1[c.id]) || 0), 0) : 0, t2 = h2 ? c2.reduce((a, c) => a + (Number(s2[c.id]) || 0), 0) : 0;
                                             return (
-                                                <div key={st.id} className="border-b border-white/[0.06] last:border-b-0 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-white/[0.02]">
-                                                    <div className="text-sm font-medium text-zinc-100"><span className="text-zinc-500 mr-2.5 tabular">{st.schoolNumber || '—'}</span>{st.name}</div>
+                                                <div key={st.id} className="border-b border-slate-700/75 last:border-b-0 odd:bg-[#1e2636] even:bg-[#232d40]/75 hover:bg-[#28354d] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                                    <div className="text-sm font-medium text-slate-100"><span className="text-amber-300 font-semibold mr-2.5 tabular">[{st.schoolNumber || '—'}]</span>{st.name}</div>
                                                     <div className="flex flex-wrap gap-2">
                                                         {[[1, t1, h1, c1.length], [2, t2, h2, c2.length]].map(([num, tot, has, cnt]) => (
-                                                            <div key={num} className="inline-flex items-center gap-2 bg-[#16161d] border border-white/[0.07] px-2.5 py-1 rounded-xl">
-                                                                <span className="text-xs text-zinc-400">{num}.S ({cnt}k)</span>
+                                                            <div key={num} className="inline-flex items-center gap-2 bg-[#141d2e] border border-slate-600/80 px-2.5 py-1.5 rounded-xl">
+                                                                <span className="text-xs text-slate-300 font-medium">{num}.S ({cnt}k)</span>
                                                                 <QuickSpeakingScoreInput disabled={isLocked} totalScore={tot} hasScore={has} onQuickDistribute={v => handleQuickSpeaking(st.id, activeSemester, num, v)} />
-                                                                <button disabled={isLocked} onClick={() => handleOpenSpeakingModal(st, activeSemester, num)} className="px-2.5 py-1 rounded-lg text-xs font-medium bg-blue-600/80 hover:bg-blue-500 text-white disabled:opacity-40">Puanla</button>
+                                                                <button disabled={isLocked} onClick={() => handleOpenSpeakingModal(st, activeSemester, num)} className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-40">Puanla</button>
                                                             </div>
                                                         ))}
                                                     </div>
@@ -1607,31 +1692,31 @@ function PerformancePanel({ user }) {
                     {activeView === 'settings' && (
                         <fieldset disabled={isLocked} className="fade-in space-y-5">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div className="bg-[#111116] border border-white/[0.07] rounded-2xl p-4 space-y-2.5">
-                                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Öğretmen Bilgileri</h3>
+                                <div className="bg-[#1e2636] border border-slate-600/80 rounded-2xl p-4 space-y-2.5 shadow-md">
+                                    <h3 className="text-xs font-bold uppercase tracking-wider text-sky-300">Öğretmen Bilgileri</h3>
                                     <input type="text" placeholder="Ad Soyad" value={tempSettings.teacherName} onChange={e => setTempSettings({ ...tempSettings, teacherName: e.target.value })} className={`w-full px-3 py-2 text-sm ${inputCls}`} />
                                     <input type="text" placeholder="Okul Adı" value={tempSettings.schoolName} onChange={e => setTempSettings({ ...tempSettings, schoolName: e.target.value })} className={`w-full px-3 py-2 text-sm ${inputCls}`} />
                                     <input type="text" placeholder="Branş" value={tempSettings.branchName} onChange={e => setTempSettings({ ...tempSettings, branchName: e.target.value })} className={`w-full px-3 py-2 text-sm ${inputCls}`} />
                                 </div>
-                                <div className="bg-[#111116] border border-white/[0.07] rounded-2xl p-4 space-y-2.5">
-                                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Sözlü Puan Ağırlıkları</h3>
+                                <div className="bg-[#1e2636] border border-slate-600/80 rounded-2xl p-4 space-y-2.5 shadow-md">
+                                    <h3 className="text-xs font-bold uppercase tracking-wider text-sky-300">Sözlü Puan Ağırlıkları</h3>
                                     <div className="grid grid-cols-2 gap-2.5 text-xs">
-                                        <div><label className="text-zinc-500 block mb-1">Sınıf İçi (+)</label><input type="number" value={tempSettings.inClassPlus} onChange={e => setTempSettings({ ...tempSettings, inClassPlus: Number(e.target.value) })} className={`w-full px-3 py-2 tabular ${inputCls}`} /></div>
-                                        <div><label className="text-zinc-500 block mb-1">Sınıf İçi (−)</label><input type="number" value={tempSettings.inClassMinus} onChange={e => setTempSettings({ ...tempSettings, inClassMinus: Number(e.target.value) })} className={`w-full px-3 py-2 tabular ${inputCls}`} /></div>
-                                        <div><label className="text-zinc-500 block mb-1">Ödev (+)</label><input type="number" value={tempSettings.homeworkPlus} onChange={e => setTempSettings({ ...tempSettings, homeworkPlus: Number(e.target.value) })} className={`w-full px-3 py-2 tabular ${inputCls}`} /></div>
-                                        <div><label className="text-zinc-500 block mb-1">Ödev (−)</label><input type="number" value={tempSettings.homeworkMinus} onChange={e => setTempSettings({ ...tempSettings, homeworkMinus: Number(e.target.value) })} className={`w-full px-3 py-2 tabular ${inputCls}`} /></div>
+                                        <div><label className="text-slate-300 block mb-1">Sınıf İçi (+)</label><input type="number" value={tempSettings.inClassPlus} onChange={e => setTempSettings({ ...tempSettings, inClassPlus: Number(e.target.value) })} className={`w-full px-3 py-2 tabular ${inputCls}`} /></div>
+                                        <div><label className="text-slate-300 block mb-1">Sınıf İçi (−)</label><input type="number" value={tempSettings.inClassMinus} onChange={e => setTempSettings({ ...tempSettings, inClassMinus: Number(e.target.value) })} className={`w-full px-3 py-2 tabular ${inputCls}`} /></div>
+                                        <div><label className="text-slate-300 block mb-1">Ödev (+)</label><input type="number" value={tempSettings.homeworkPlus} onChange={e => setTempSettings({ ...tempSettings, homeworkPlus: Number(e.target.value) })} className={`w-full px-3 py-2 tabular ${inputCls}`} /></div>
+                                        <div><label className="text-slate-300 block mb-1">Ödev (−)</label><input type="number" value={tempSettings.homeworkMinus} onChange={e => setTempSettings({ ...tempSettings, homeworkMinus: Number(e.target.value) })} className={`w-full px-3 py-2 tabular ${inputCls}`} /></div>
                                     </div>
                                 </div>
-                                <div className="bg-[#111116] border border-white/[0.07] rounded-2xl p-4 space-y-2.5 flex flex-col justify-between">
+                                <div className="bg-[#1e2636] border border-slate-600/80 rounded-2xl p-4 space-y-2.5 flex flex-col justify-between shadow-md">
                                     <div>
-                                        <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2.5">Başlangıç Sözlü Puanı</h3>
-                                        <input type="number" value={tempSettings.baseScore} onChange={e => setTempSettings({ ...tempSettings, baseScore: Number(e.target.value) })} className={`w-full px-3 py-2 text-lg font-semibold tabular ${inputCls}`} />
+                                        <h3 className="text-xs font-bold uppercase tracking-wider text-sky-300 mb-2.5">Başlangıç Sözlü Puanı</h3>
+                                        <input type="number" value={tempSettings.baseScore} onChange={e => setTempSettings({ ...tempSettings, baseScore: Number(e.target.value) })} className={`w-full px-3 py-2 text-lg font-bold neon-pink tabular ${inputCls}`} />
                                     </div>
-                                    <button type="button" onClick={() => guardNav(() => auth.signOut())} className="lg:hidden w-full py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-medium mt-4">Oturumu Kapat</button>
+                                    <button type="button" onClick={() => guardNav(() => auth.signOut())} className="lg:hidden w-full py-2 rounded-xl bg-rose-600/20 border border-rose-500/40 text-rose-300 text-xs font-semibold mt-4">Oturumu Kapat</button>
                                 </div>
                             </div>
-                            <div className="bg-[#111116] border border-white/[0.07] rounded-2xl p-4">
-                                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-3">Performans Kalemleri</h3>
+                            <div className="bg-[#1e2636] border border-slate-600/80 rounded-2xl p-4 shadow-md">
+                                <h3 className="text-xs font-bold uppercase tracking-wider text-sky-300 mb-3">Performans Kalemleri</h3>
                                 <PerfConfigEditor perfConfig={tempSettings.perfConfig || DEFAULT_PERF_CONFIG} onChange={c => setTempSettings({ ...tempSettings, perfConfig: c })} onResetDefault={() => setTempSettings({ ...tempSettings, perfConfig: JSON.parse(JSON.stringify(DEFAULT_PERF_CONFIG)) })} />
                             </div>
                         </fieldset>
@@ -1639,16 +1724,16 @@ function PerformancePanel({ user }) {
                 </main>
             </div>
 
-            {/* MOBİL ALT GEZİNME ÇUBUĞU (iOS Tarzı) */}
-            <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0d0d11]/95 backdrop-blur-lg border-t border-white/[0.08] safe-bottom">
+            {/* MOBİL ALT GEZİNME ÇUBUĞU (Lacivert) */}
+            <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0d1a35]/95 backdrop-blur-lg border-t border-sky-400/25 safe-bottom">
                 <div className="grid grid-cols-5 px-1 py-1.5">
                     {navItems.map(item => {
                         const active = activeView === item.id;
                         return (
                             <button key={item.id} onClick={() => item.id !== activeView && guardNav(() => setActiveView(item.id))}
-                                className={`flex flex-col items-center justify-center py-1 rounded-xl gap-0.5 transition-colors ${active ? 'text-blue-400' : 'text-zinc-500'}`}>
+                                className={`flex flex-col items-center justify-center py-1 rounded-xl gap-0.5 transition-colors ${active ? 'text-pink-400' : 'text-sky-200/70'}`}>
                                 <Icon name={item.icon} size={19} />
-                                <span className="text-[10px] font-medium">{item.short}</span>
+                                <span className="text-[10px] font-semibold">{item.short}</span>
                             </button>
                         );
                     })}
@@ -1677,7 +1762,7 @@ function PerformancePanel({ user }) {
 
             {isAddStudentOpen && activeClass && (
                 <ModalShell title="Yeni Öğrenci Ekle" subtitle={activeClass.name} onClose={() => setIsAddStudentOpen(false)} maxWidth="max-w-sm"
-                    footer={<div className="flex justify-end gap-2 w-full"><button onClick={() => setIsAddStudentOpen(false)} className="px-3.5 py-2 rounded-lg text-xs bg-white/[0.06] text-zinc-200">Vazgeç</button><button onClick={() => { if (!newStName.trim()) return; const bs = tempSettings.baseScore; const ns = { id: Date.now(), schoolNumber: newStNo.trim(), name: fixSpacedTurkishName(newStName), notes: '', scores: { donem1: { ...defaultScores }, donem2: { ...defaultScores } }, assessments: { donem1: syncAuto({ dersIciDurum: bs }, bs, activePerfConfig), donem2: syncAuto({ dersIciDurum: bs }, bs, activePerfConfig) }, speakingExams: JSON.parse(JSON.stringify(newSpeakingExamStructure)), writtenExams: JSON.parse(JSON.stringify(newWrittenListeningStructure)) }; setClasses(p => p.map(c => String(c.id) !== String(activeClass.id) ? c : { ...c, students: sortStudentsList([...c.students, ns]) })); setNewStNo(''); setNewStName(''); setIsAddStudentOpen(false); }} className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white">Ekle</button></div>}>
+                    footer={<div className="flex justify-end gap-2 w-full"><button onClick={() => setIsAddStudentOpen(false)} className="px-3.5 py-2 rounded-lg text-xs bg-slate-700 text-slate-200">Vazgeç</button><button onClick={() => { if (!newStName.trim()) return; const bs = tempSettings.baseScore; const ns = { id: Date.now(), schoolNumber: newStNo.trim(), name: fixSpacedTurkishName(newStName), notes: '', scores: { donem1: { ...defaultScores }, donem2: { ...defaultScores } }, assessments: { donem1: syncAuto({ dersIciDurum: bs }, bs, activePerfConfig), donem2: syncAuto({ dersIciDurum: bs }, bs, activePerfConfig) }, speakingExams: JSON.parse(JSON.stringify(newSpeakingExamStructure)), writtenExams: JSON.parse(JSON.stringify(newWrittenListeningStructure)) }; setClasses(p => p.map(c => String(c.id) !== String(activeClass.id) ? c : { ...c, students: sortStudentsList([...c.students, ns]) })); setNewStNo(''); setNewStName(''); setIsAddStudentOpen(false); }} className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white">Ekle</button></div>}>
                     <div className="space-y-3">
                         <input type="text" value={newStNo} onChange={e => setNewStNo(e.target.value)} placeholder="Okul Numarası" className={`w-full px-3 py-2 text-sm ${inputCls}`} />
                         <input type="text" value={newStName} onChange={e => setNewStName(e.target.value)} placeholder="Adı Soyadı" className={`w-full px-3 py-2 text-sm ${inputCls}`} />
@@ -1687,7 +1772,7 @@ function PerformancePanel({ user }) {
 
             {editingStudent && (
                 <ModalShell title="Öğrenciyi Düzenle" onClose={() => setEditingStudent(null)} maxWidth="max-w-sm"
-                    footer={<div className="flex justify-end gap-2 w-full"><button onClick={() => setEditingStudent(null)} className="px-3.5 py-2 rounded-lg text-xs bg-white/[0.06] text-zinc-200">Vazgeç</button><button onClick={() => { const no = document.getElementById('ed-no').value.trim(), nm = fixSpacedTurkishName(document.getElementById('ed-nm').value); setClasses(p => p.map(c => String(c.id) !== String(activeClass.id) ? c : { ...c, students: sortStudentsList(c.students.map(s => s.id === editingStudent.id ? { ...s, schoolNumber: no, name: nm } : s)) })); setEditingStudent(null); }} className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white">Güncelle</button></div>}>
+                    footer={<div className="flex justify-end gap-2 w-full"><button onClick={() => setEditingStudent(null)} className="px-3.5 py-2 rounded-lg text-xs bg-slate-700 text-slate-200">Vazgeç</button><button onClick={() => { const no = document.getElementById('ed-no').value.trim(), nm = fixSpacedTurkishName(document.getElementById('ed-nm').value); setClasses(p => p.map(c => String(c.id) !== String(activeClass.id) ? c : { ...c, students: sortStudentsList(c.students.map(s => s.id === editingStudent.id ? { ...s, schoolNumber: no, name: nm } : s)) })); setEditingStudent(null); }} className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white">Güncelle</button></div>}>
                     <div className="space-y-3">
                         <input id="ed-no" type="text" defaultValue={editingStudent.schoolNumber || ''} placeholder="Okul No" className={`w-full px-3 py-2 text-sm ${inputCls}`} />
                         <input id="ed-nm" type="text" defaultValue={editingStudent.name || ''} placeholder="Ad Soyad" className={`w-full px-3 py-2 text-sm ${inputCls}`} />
@@ -1697,7 +1782,7 @@ function PerformancePanel({ user }) {
 
             {transferStudent && activeClass && (
                 <ModalShell title="Sınıf Transferi" subtitle={`${transferStudent.name} (${activeClass.name})`} onClose={() => setTransferStudent(null)} maxWidth="max-w-sm"
-                    footer={<div className="flex justify-end gap-2 w-full"><button onClick={() => setTransferStudent(null)} className="px-3.5 py-2 rounded-lg text-xs bg-white/[0.06] text-zinc-200">Vazgeç</button><button onClick={() => { const tid = document.getElementById('tr-cls').value; if (!tid) return; const tc = classes.find(c => String(c.id) === String(tid)); if (!tc) return; const cl = JSON.parse(JSON.stringify(transferStudent)); cl.speakingExams = remapSpeakingExamsForTargetClass(cl.speakingExams, activeClass, tc); setClasses(p => p.map(c => String(c.id) === String(activeClass.id) ? { ...c, students: c.students.filter(s => String(s.id) !== String(transferStudent.id)) } : (String(c.id) === String(tid) ? { ...c, students: sortStudentsList([...c.students, cl]) } : c))); setTransferStudent(null); showToast(`${cl.name} → ${tc.name} aktarıldı`); }} className="px-4 py-2 rounded-lg text-xs font-semibold bg-purple-600 text-white">Transfer Et</button></div>}>
+                    footer={<div className="flex justify-end gap-2 w-full"><button onClick={() => setTransferStudent(null)} className="px-3.5 py-2 rounded-lg text-xs bg-slate-700 text-slate-200">Vazgeç</button><button onClick={() => { const tid = document.getElementById('tr-cls').value; if (!tid) return; const tc = classes.find(c => String(c.id) === String(tid)); if (!tc) return; const cl = JSON.parse(JSON.stringify(transferStudent)); cl.speakingExams = remapSpeakingExamsForTargetClass(cl.speakingExams, activeClass, tc); setClasses(p => p.map(c => String(c.id) === String(activeClass.id) ? { ...c, students: c.students.filter(s => String(s.id) !== String(transferStudent.id)) } : (String(c.id) === String(tid) ? { ...c, students: sortStudentsList([...c.students, cl]) } : c))); setTransferStudent(null); showToast(`${cl.name} → ${tc.name} aktarıldı`); }} className="px-4 py-2 rounded-lg text-xs font-semibold bg-purple-600 text-white">Transfer Et</button></div>}>
                     <select id="tr-cls" className={`w-full px-3 py-2.5 text-sm ${inputCls}`}>
                         <option value="">-- Hedef Sınıf Seçiniz --</option>
                         {classes.filter(c => String(c.id) !== String(activeClass.id)).map(c => <option key={c.id} value={c.id}>{c.name} ({c.students.length} öğrenci)</option>)}
@@ -1707,22 +1792,22 @@ function PerformancePanel({ user }) {
 
             {noteStudent && (
                 <ModalShell title={`Öğrenci Notu — ${noteStudent.name}`} onClose={() => setNoteStudent(null)} maxWidth="max-w-md"
-                    footer={<div className="flex justify-end gap-2 w-full"><button onClick={() => setNoteStudent(null)} className="px-3.5 py-2 rounded-lg text-xs bg-white/[0.06] text-zinc-200">Kapat</button>{!isLocked && <button onClick={() => { const v = document.getElementById('nt-txt').value; setClasses(p => p.map(c => String(c.id) !== String(activeClass.id) ? c : { ...c, students: c.students.map(s => s.id === noteStudent.id ? { ...s, notes: v } : s) })); setNoteStudent(null); }} className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white">Uygula</button>}</div>}>
+                    footer={<div className="flex justify-end gap-2 w-full"><button onClick={() => setNoteStudent(null)} className="px-3.5 py-2 rounded-lg text-xs bg-slate-700 text-slate-200">Kapat</button>{!isLocked && <button onClick={() => { const v = document.getElementById('nt-txt').value; setClasses(p => p.map(c => String(c.id) !== String(activeClass.id) ? c : { ...c, students: c.students.map(s => s.id === noteStudent.id ? { ...s, notes: v } : s) })); setNoteStudent(null); }} className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white">Uygula</button>}</div>}>
                     <textarea id="nt-txt" disabled={isLocked} defaultValue={noteStudent.notes || ''} rows="5" placeholder="Öğrenci hakkında özel notunuz..." className={`w-full p-3 text-sm ${inputCls}`} />
                 </ModalShell>
             )}
 
             {isSaveOpen && (
                 <ModalShell title="Değişiklikleri Kaydet" subtitle={`Toplam ${pendingChanges.length} değişiklik veritabanına yazılacak`} onClose={() => setIsSaveOpen(false)} maxWidth="max-w-xl"
-                    footer={<Fragment><button onClick={() => { setIsSaveOpen(false); setIsDiscardOpen(true); }} className="px-3 py-2 rounded-lg text-xs text-rose-400 hover:bg-rose-500/15 font-medium">Değişiklikleri İptal Et</button><div className="flex gap-2"><button onClick={() => setIsSaveOpen(false)} className="px-3.5 py-2 rounded-lg text-xs bg-white/[0.06] text-zinc-200">Geri</button><button data-sound="none" onClick={executeSave} className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">Onayla ve Kaydet</button></div></Fragment>}>
-                    <div className="space-y-1.5">{pendingChanges.map((ch, i) => <div key={i} className="px-3 py-2 rounded-lg bg-[#16161d] border border-white/[0.06] text-xs text-zinc-300"><span className="text-amber-400 font-semibold mr-2">{i + 1}.</span>{ch}</div>)}</div>
+                    footer={<Fragment><button onClick={() => { setIsSaveOpen(false); setIsDiscardOpen(true); }} className="px-3 py-2 rounded-lg text-xs text-rose-300 hover:bg-rose-500/20 font-medium">Değişiklikleri İptal Et</button><div className="flex gap-2"><button onClick={() => setIsSaveOpen(false)} className="px-3.5 py-2 rounded-lg text-xs bg-slate-700 text-slate-200">Geri</button><button data-sound="none" onClick={executeSave} className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">Onayla ve Kaydet</button></div></Fragment>}>
+                    <div className="space-y-1.5">{pendingChanges.map((ch, i) => <div key={i} className="px-3 py-2 rounded-lg bg-[#141d2e] border border-slate-600/70 text-xs text-slate-200"><span className="text-pink-400 font-bold mr-2">{i + 1}.</span>{ch}</div>)}</div>
                 </ModalShell>
             )}
 
             {pendingNav && (
                 <ModalShell title="Kaydedilmemiş Değişiklikler Var" subtitle={`${pendingChanges.length} değişiklik henüz kaydedilmedi`} onClose={() => setPendingNav(null)} maxWidth="max-w-md"
-                    footer={<div className="flex flex-wrap justify-end gap-2 w-full"><button onClick={() => setPendingNav(null)} className="px-3 py-2 rounded-lg text-xs bg-white/[0.06] text-zinc-200">Kal</button><button onClick={() => { const a = pendingNav; setPendingNav(null); executeDiscard(); a(); }} className="px-3 py-2 rounded-lg text-xs bg-rose-600/80 text-white">Kaydetmeden Geç</button><button data-sound="none" onClick={() => { const a = pendingNav; setPendingNav(null); executeSave(); a(); }} className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white">Kaydet ve Geç</button></div>}>
-                    <div className="space-y-1 text-xs text-zinc-400">{pendingChanges.slice(0, 6).map((c, i) => <div key={i}>• {c}</div>)}</div>
+                    footer={<div className="flex flex-wrap justify-end gap-2 w-full"><button onClick={() => setPendingNav(null)} className="px-3 py-2 rounded-lg text-xs bg-slate-700 text-slate-200">Kal</button><button onClick={() => { const a = pendingNav; setPendingNav(null); executeDiscard(); a(); }} className="px-3 py-2 rounded-lg text-xs bg-rose-600 text-white">Kaydetmeden Geç</button><button data-sound="none" onClick={() => { const a = pendingNav; setPendingNav(null); executeSave(); a(); }} className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white">Kaydet ve Geç</button></div>}>
+                    <div className="space-y-1 text-xs text-slate-300">{pendingChanges.slice(0, 6).map((c, i) => <div key={i}>• {c}</div>)}</div>
                 </ModalShell>
             )}
 
@@ -1731,14 +1816,14 @@ function PerformancePanel({ user }) {
                     footer={<div className="flex justify-end gap-2 w-full"><button onClick={() => setIsBookMgrOpen(false)} className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white">Tamam</button></div>}>
                     <div className="space-y-2.5">
                         {(tempSettings.textbooks || DEFAULT_TEXTBOOKS).map((b, i) => (
-                            <div key={b.id || i} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-[#15151c] p-2.5 rounded-xl border border-white/[0.06]">
+                            <div key={b.id || i} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-[#141d2e] p-2.5 rounded-xl border border-slate-600/70">
                                 <input type="text" value={b.label} onChange={e => setTempSettings(p => ({ ...p, textbooks: p.textbooks.map((x, j) => j === i ? { ...x, label: e.target.value } : x) }))} className={`sm:col-span-4 px-2.5 py-1.5 text-xs ${inputCls}`} />
-                                <input type="text" value={b.gradePrefix} placeholder="Düzey" onChange={e => setTempSettings(p => ({ ...p, textbooks: p.textbooks.map((x, j) => j === i ? { ...x, gradePrefix: e.target.value } : x) }))} className={`sm:col-span-2 px-2 py-1.5 text-center text-xs text-amber-300 ${inputCls}`} />
+                                <input type="text" value={b.gradePrefix} placeholder="Düzey" onChange={e => setTempSettings(p => ({ ...p, textbooks: p.textbooks.map((x, j) => j === i ? { ...x, gradePrefix: e.target.value } : x) }))} className={`sm:col-span-2 px-2 py-1.5 text-center text-xs text-amber-300 font-bold ${inputCls}`} />
                                 <input type="text" value={b.path} onChange={e => setTempSettings(p => ({ ...p, textbooks: p.textbooks.map((x, j) => j === i ? { ...x, path: e.target.value } : x) }))} className={`sm:col-span-5 px-2.5 py-1.5 text-xs font-mono text-emerald-300 ${inputCls}`} />
-                                <button onClick={() => setTempSettings(p => ({ ...p, textbooks: p.textbooks.filter((_, j) => j !== i) }))} className="sm:col-span-1 text-xs text-zinc-500 hover:text-rose-400">Sil</button>
+                                <button onClick={() => setTempSettings(p => ({ ...p, textbooks: p.textbooks.filter((_, j) => j !== i) }))} className="sm:col-span-1 text-xs text-slate-400 hover:text-rose-400">Sil</button>
                             </div>
                         ))}
-                        <button onClick={() => setTempSettings(p => ({ ...p, textbooks: [...(p.textbooks || []), { id: 'book_' + Date.now(), label: 'Yeni Kitap', gradePrefix: '', path: 'kitaplar/yeni.pdf' }] }))} className="w-full py-2 border border-dashed border-white/[0.15] text-zinc-400 hover:text-blue-400 rounded-xl text-xs">+ Yeni Kitap Ekle</button>
+                        <button onClick={() => setTempSettings(p => ({ ...p, textbooks: [...(p.textbooks || []), { id: 'book_' + Date.now(), label: 'Yeni Kitap', gradePrefix: '', path: 'kitaplar/yeni.pdf' }] }))} className="w-full py-2 border border-dashed border-slate-500 text-slate-300 hover:text-sky-300 rounded-xl text-xs">+ Yeni Kitap Ekle</button>
                     </div>
                 </ModalShell>
             )}
@@ -1756,7 +1841,7 @@ function PerformancePanel({ user }) {
 function App() {
     const [user, setUser] = useState(null), [loading, setLoading] = useState(true);
     useEffect(() => auth.onAuthStateChanged(u => { setUser(u); setLoading(false); }), []);
-    if (loading) return <div className="min-h-screen flex items-center justify-center text-zinc-500 text-sm">Yükleniyor...</div>;
+    if (loading) return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Yükleniyor...</div>;
     return <ErrorBoundary>{user ? <PerformancePanel user={user} /> : <AuthScreen />}</ErrorBoundary>;
 }
 
