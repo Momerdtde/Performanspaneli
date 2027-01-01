@@ -36,6 +36,7 @@
         @keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
         input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
         input[type='number'] { -moz-appearance: textfield; }
+        input[type='date']::-webkit-calendar-picker-indicator { filter: invert(0.85); cursor: pointer; }
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.28); border-radius: 999px; }
@@ -125,7 +126,6 @@ if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 const db = firebase.firestore();
 
-// Belirgin, yüksek kontrastlı kutucuk stili
 const inputCls = "bg-[#0f172a] border border-slate-500/65 rounded-lg text-slate-100 placeholder-slate-400 focus:outline-none focus:border-pink-400 focus:ring-2 focus:ring-pink-500/30 transition-colors";
 
 const DEFAULT_TEXTBOOKS = [
@@ -181,6 +181,13 @@ const BUILTIN_SPEAKING_TEMPLATES = [
     { id: 'builtin_siir', name: 'Şiir / Metin Sunumu (5 Kriter)', builtin: true, items: POETRY_SPEAKING_PRESET }
 ];
 
+const PROJECT_STATUSES = {
+    devam: { label: 'Devam Ediyor', cls: 'bg-sky-500/20 border-sky-400/50 text-sky-200' },
+    teslim: { label: 'Teslim Edildi', cls: 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300' },
+    gecikti: { label: 'Gecikti', cls: 'bg-amber-500/20 border-amber-400/50 text-amber-200' },
+    vermedi: { label: 'Teslim Edilmedi', cls: 'bg-rose-500/20 border-rose-400/50 text-rose-300' }
+};
+
 const IN_CLASS_CRITERIA = {
     derse_zamaninda_gelme: { label: 'Derse zamanında gelme', max: 5 },
     derse_devam_ilgi_saygi: { label: 'Derse devam, ilgi ve saygı', max: 10 },
@@ -221,6 +228,7 @@ const Icon = ({ name, size = 16, className = '' }) => {
         case 'file': return <svg {...p}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>;
         case 'chart': return <svg {...p}><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>;
         case 'mic': return <svg {...p}><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>;
+        case 'folder': return <svg {...p}><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>;
         case 'book': return <svg {...p}><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>;
         case 'lock': return <svg {...p}><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>;
         case 'unlock': return <svg {...p}><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>;
@@ -303,6 +311,20 @@ const resolveClassDefaultBookId = (cls, textbooks) => {
     const g = getClassGradeLevel(cls?.name);
     const f = g && list.find(b => String(b.gradePrefix || '').trim() === g);
     return f ? f.id : (list[0]?.id || '');
+};
+
+const resolveProjectStudent = (proj, classes) => {
+    for (const cls of (classes || [])) {
+        const st = (cls.students || []).find(s => String(s.id) === String(proj.studentId));
+        if (st) return { classId: cls.id, className: cls.name, schoolNumber: st.schoolNumber || '', studentName: st.name };
+    }
+    return { classId: proj.classId, className: proj.className || '—', schoolNumber: proj.schoolNumber || '', studentName: proj.studentName || 'Öğrenci' };
+};
+
+const formatDateTR = (iso) => {
+    if (!iso) return '—';
+    const parts = String(iso).split('-');
+    return parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : iso;
 };
 
 const calculateDynamicPerfScore = (ass, items) => {
@@ -409,7 +431,7 @@ const remapSpeakingExamsForTargetClass = (speakingExams, srcCls, tgtCls) => {
     return rem;
 };
 
-const computePendingChanges = (savedClasses, draftClasses, savedSettings, draftSettings) => {
+const computePendingChanges = (savedClasses, draftClasses, savedSettings, draftSettings, savedProjects, draftProjects) => {
     const ch = [], fmt = v => (v == null || v === '' ? 'Boş' : v);
     if (savedSettings && draftSettings) {
         const sl = { teacherName: 'Öğretmen Adı', schoolName: 'Okul Adı', branchName: 'Branş', inClassPlus: 'Sınıf İçi (+)', inClassMinus: 'Sınıf İçi (-)', homeworkPlus: 'Ödev (+)', homeworkMinus: 'Ödev (-)', baseScore: 'Başlangıç Sözlü' };
@@ -418,6 +440,24 @@ const computePendingChanges = (savedClasses, draftClasses, savedSettings, draftS
         if (JSON.stringify(savedSettings.textbooks || DEFAULT_TEXTBOOKS) !== JSON.stringify(draftSettings.textbooks || DEFAULT_TEXTBOOKS)) ch.push('Ders Kitabı • Kitap listesi güncellendi');
         if (JSON.stringify(savedSettings.speakingTemplates || []) !== JSON.stringify(draftSettings.speakingTemplates || [])) ch.push('Konuşma • Kriter şablonları güncellendi');
     }
+
+    // Proje ödevi değişiklikleri
+    const sProjMap = new Map((savedProjects || []).map(p => [String(p.id), p]));
+    const dProjMap = new Map((draftProjects || []).map(p => [String(p.id), p]));
+    (savedProjects || []).forEach(sp => {
+        if (!dProjMap.has(String(sp.id))) ch.push(`Proje Silindi • ${sp.studentName}`);
+    });
+    (draftProjects || []).forEach(dp => {
+        const sp = sProjMap.get(String(dp.id));
+        const pTag = `Proje • ${dp.studentName}`;
+        if (!sp) { ch.push(`Proje Eklendi • ${dp.className} ${dp.studentName}`); return; }
+        if ((sp.topic || '') !== (dp.topic || '')) ch.push(`${pTag} • Konu: ${fmt(dp.topic)}`);
+        if ((sp.dueDate || '') !== (dp.dueDate || '')) ch.push(`${pTag} • Teslim: ${formatDateTR(dp.dueDate)}`);
+        if ((sp.status || 'devam') !== (dp.status || 'devam')) ch.push(`${pTag} • Durum: ${PROJECT_STATUSES[dp.status]?.label || dp.status}`);
+        if ((sp.grade ?? null) !== (dp.grade ?? null)) ch.push(`${pTag} • Not: ${fmt(sp.grade)} → ${fmt(dp.grade)}`);
+        if ((sp.note || '') !== (dp.note || '')) ch.push(`${pTag} • Açıklama güncellendi`);
+    });
+
     const perfCfg = draftSettings?.perfConfig || DEFAULT_PERF_CONFIG;
     const allPerf = [...(perfCfg.perf1Items || []), ...(perfCfg.perf2Items || [])];
     const tbList = draftSettings?.textbooks || DEFAULT_TEXTBOOKS;
@@ -483,7 +523,7 @@ const computePendingChanges = (savedClasses, draftClasses, savedSettings, draftS
     return ch;
 };
 
-// --- SINIF SEKME ÇUBUĞU (Kademe Noktalı + Sürükle-Bırak + Sırala) ---
+// --- SINIF SEKME ÇUBUĞU ---
 const ClassPillBar = ({ classes, activeClassId, onSelectClass, onReorderClasses, onAutoSortClasses, isLocked, renderExtraBadge }) => {
     const [dragIdx, setDragIdx] = useState(null), [overIdx, setOverIdx] = useState(null);
     if (!classes?.length) return null;
@@ -520,32 +560,23 @@ const ClassPillBar = ({ classes, activeClassId, onSelectClass, onReorderClasses,
     );
 };
 
-// --- HER LİSTEDE ÜST ARAÇ ÇUBUĞU (Öğrenci Arama + Üst Rapor Butonları) ---
-const ListActionBar = ({ searchTerm, onSearchChange, totalCount, filteredCount, rightActions }) => (
+// --- HER LİSTEDE ÜST ARAÇ ÇUBUĞU ---
+const ListActionBar = ({ searchTerm, onSearchChange, totalCount, filteredCount, rightActions, placeholder = "Öğrenci adı veya numara ara..." }) => (
     <div className="bg-[#1e293b]/90 border border-slate-600/70 rounded-xl p-2.5 sm:p-3 mb-3.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5 shadow-md">
         <div className="flex items-center gap-2 flex-1 max-w-md">
             <div className="relative flex-1">
                 <Icon name="search" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                <input
-                    type="text"
-                    value={searchTerm}
-                    onChange={e => onSearchChange(e.target.value)}
-                    placeholder="Öğrenci adı veya numara ara..."
-                    className={`w-full pl-9 pr-8 py-2 text-xs sm:text-sm ${inputCls}`}
-                />
-                {searchTerm && (
-                    <button type="button" onClick={() => onSearchChange('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs font-bold">✕</button>
-                )}
+                <input type="text" value={searchTerm} onChange={e => onSearchChange(e.target.value)} placeholder={placeholder} className={`w-full pl-9 pr-8 py-2 text-xs sm:text-sm ${inputCls}`} />
+                {searchTerm && <button type="button" onClick={() => onSearchChange('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs font-bold">✕</button>}
             </div>
             <span className="text-xs text-slate-400 tabular shrink-0 hidden sm:inline">
-                {searchTerm ? `${filteredCount} / ${totalCount}` : `${totalCount} öğrenci`}
+                {searchTerm ? `${filteredCount} / ${totalCount}` : `${totalCount} kayıt`}
             </span>
         </div>
         {rightActions && <div className="flex flex-wrap items-center gap-2">{rightActions}</div>}
     </div>
 );
 
-// --- KOMPAKT BELİRGİN STEPPER KUTUSU ---
 const StepperPill = memo(({ value, accent, borderAccent, disabled, onInc, onDec, onManual, label }) => (
     <div className={`inline-flex items-center bg-[#0f172a] border ${borderAccent || 'border-slate-500/70'} rounded-lg px-1 py-0.5 gap-0.5 shadow-inner`} title={label}>
         <button type="button" disabled={disabled} data-sound="minus" onClick={onDec}
@@ -557,7 +588,6 @@ const StepperPill = memo(({ value, accent, borderAccent, disabled, onInc, onDec,
     </div>
 ));
 
-// --- ÖĞRENCİ SATIRI ---
 const StudentTableRow = memo(({ student, scores, onUpdateScore, onManualChange, onDelete, onOpenNotes, onOpenEdit, onOpenTransfer, calculateGrade, isLocked }) => {
     const grade = calculateGrade(scores);
     return (
@@ -573,27 +603,23 @@ const StudentTableRow = memo(({ student, scores, onUpdateScore, onManualChange, 
                     <button type="button" disabled={isLocked} onClick={() => onDelete(student)} title="Sil" className="p-1.5 rounded-md text-slate-300 hover:text-rose-400 hover:bg-rose-500/15 disabled:opacity-30"><Icon name="trash" size={13} /></button>
                 </div>
             </div>
-
             <div className="flex flex-wrap items-center justify-between lg:contents gap-2">
                 <div className="lg:col-span-3 flex items-center justify-center gap-1.5">
                     <span className="text-[10px] uppercase tracking-wider text-slate-400 lg:hidden mr-1">Sınıf</span>
                     <StepperPill label="Sınıf İçi Artı (+)" accent="text-emerald-400" borderAccent="border-emerald-500/45" disabled={isLocked} value={scores.inClassPlus} onInc={() => onUpdateScore(student.id, 'inClassPlus', 1)} onDec={() => onUpdateScore(student.id, 'inClassPlus', -1)} onManual={v => onManualChange(student.id, 'inClassPlus', v)} />
                     <StepperPill label="Sınıf İçi Eksi (-)" accent="text-rose-400" borderAccent="border-rose-500/45" disabled={isLocked} value={scores.inClassMinus} onInc={() => onUpdateScore(student.id, 'inClassMinus', 1)} onDec={() => onUpdateScore(student.id, 'inClassMinus', -1)} onManual={v => onManualChange(student.id, 'inClassMinus', v)} />
                 </div>
-
                 <div className="lg:col-span-3 flex items-center justify-center gap-1.5">
                     <span className="text-[10px] uppercase tracking-wider text-slate-400 lg:hidden mr-1">Ödev</span>
                     <StepperPill label="Ödev Artı (+)" accent="text-sky-400" borderAccent="border-sky-500/45" disabled={isLocked} value={scores.homeworkPlus} onInc={() => onUpdateScore(student.id, 'homeworkPlus', 1)} onDec={() => onUpdateScore(student.id, 'homeworkPlus', -1)} onManual={v => onManualChange(student.id, 'homeworkPlus', v)} />
                     <StepperPill label="Ödev Eksi (-)" accent="text-amber-400" borderAccent="border-amber-500/45" disabled={isLocked} value={scores.homeworkMinus} onInc={() => onUpdateScore(student.id, 'homeworkMinus', 1)} onDec={() => onUpdateScore(student.id, 'homeworkMinus', -1)} onManual={v => onManualChange(student.id, 'homeworkMinus', v)} />
                 </div>
-
                 <div className="lg:col-span-1 flex items-center justify-center">
                     <button type="button" onClick={() => onOpenNotes(student)}
                         className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1 border transition-colors ${student.notes ? 'bg-pink-500/15 border-pink-400/60 text-pink-300' : 'bg-[#0f172a] border-slate-500/65 text-slate-300 hover:text-white hover:border-slate-400'}`}>
                         <Icon name="note" size={12} /><span>{student.notes ? 'Not Var' : 'Not'}</span>
                     </button>
                 </div>
-
                 <div className="lg:col-span-1 flex items-center justify-end lg:justify-center">
                     <span className="text-xl sm:text-2xl font-bold neon-pink tabular tracking-tight">{grade}</span>
                 </div>
@@ -622,6 +648,314 @@ const ConfirmModal = ({ title, message, confirmText = 'Evet, Sil', danger = true
         <p className="text-sm text-slate-200 leading-relaxed">{message}</p>
     </ModalShell>
 );
+
+// PROJE ÖDEVİNE ÖĞRENCİ SEÇME MODALI
+const AddProjectStudentModal = ({ classes, existingProjects, onAddStudents, onClose }) => {
+    const [selectedClassId, setSelectedClassId] = useState(classes[0]?.id ? String(classes[0].id) : '');
+    const [query, setQuery] = useState('');
+    const [defaultDueDate, setDefaultDueDate] = useState('');
+    const [pickedIds, setPickedIds] = useState([]);
+
+    const currentClass = classes.find(c => String(c.id) === String(selectedClassId)) || classes[0];
+    const existingSet = useMemo(() => new Set((existingProjects || []).map(p => String(p.studentId))), [existingProjects]);
+
+    const studentsInClass = useMemo(() => {
+        if (!currentClass?.students) return [];
+        const q = query.toLocaleLowerCase('tr-TR').trim();
+        if (!q) return currentClass.students;
+        return currentClass.students.filter(s => String(s.name || '').toLocaleLowerCase('tr-TR').includes(q) || String(s.schoolNumber || '').includes(q));
+    }, [currentClass, query]);
+
+    const togglePick = (stId) => {
+        const key = String(stId);
+        setPickedIds(prev => prev.includes(key) ? prev.filter(x => x !== key) : [...prev, key]);
+    };
+
+    const handleConfirm = () => {
+        if (!pickedIds.length) return;
+        const toAdd = [];
+        classes.forEach(cls => {
+            (cls.students || []).forEach(st => {
+                if (pickedIds.includes(String(st.id)) && !existingSet.has(String(st.id))) {
+                    toAdd.push({
+                        id: Date.now() + Math.floor(Math.random() * 100000) + toAdd.length,
+                        studentId: st.id,
+                        classId: cls.id,
+                        className: cls.name,
+                        schoolNumber: st.schoolNumber || '',
+                        studentName: st.name,
+                        topic: '',
+                        dueDate: defaultDueDate,
+                        status: 'devam',
+                        grade: null,
+                        note: ''
+                    });
+                }
+            });
+        });
+        onAddStudents(toAdd);
+        onClose();
+    };
+
+    return (
+        <ModalShell title="Proje Ödevi Öğrencisi Ekle" subtitle="Normal sınıf listelerinizden bir veya birden fazla öğrenci seçin" onClose={onClose} maxWidth="max-w-xl"
+            footer={
+                <div className="flex justify-between items-center w-full gap-2">
+                    <span className="text-xs text-slate-300">Seçilen: <b className="neon-pink text-sm">{pickedIds.length}</b> öğrenci</span>
+                    <div className="flex gap-2">
+                        <button type="button" onClick={onClose} className="px-3.5 py-2 rounded-lg text-xs bg-slate-700 text-slate-200">Vazgeç</button>
+                        <button type="button" disabled={pickedIds.length === 0} onClick={handleConfirm} className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-40">
+                            Seçilenleri Ekle ({pickedIds.length})
+                        </button>
+                    </div>
+                </div>
+            }>
+            {classes.length === 0 ? (
+                <p className="text-sm text-slate-400 text-center py-8">Önce Sınıflar sekmesinden sınıf ve öğrenci eklemelisiniz.</p>
+            ) : (
+                <div className="space-y-3.5">
+                    <div className="flex flex-wrap gap-1.5">
+                        {classes.map(c => {
+                            const active = String(c.id) === String(selectedClassId);
+                            return (
+                                <button key={c.id} type="button" onClick={() => setSelectedClassId(String(c.id))}
+                                    className={`px-3 py-1.5 rounded-full text-xs font-medium border flex items-center gap-1.5 ${active ? getGradeActivePill(c.name) : 'bg-[#0f172a] border-slate-600 text-slate-300 hover:text-white'}`}>
+                                    <span className={`w-2 h-2 rounded-full ${getGradeDotColor(c.name)}`}></span>
+                                    <span>{c.name}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="relative">
+                            <Icon name="search" size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                            <input type="text" value={query} onChange={e => setQuery(e.target.value)} placeholder="Bu sınıfta öğrenci ara..." className={`w-full pl-8 pr-3 py-2 text-xs ${inputCls}`} />
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <span className="text-[11px] text-slate-400 shrink-0">Teslim Tarihi:</span>
+                            <input type="date" value={defaultDueDate} onChange={e => setDefaultDueDate(e.target.value)} className={`flex-1 px-2.5 py-1.5 text-xs ${inputCls}`} />
+                        </div>
+                    </div>
+
+                    <div className="border border-slate-600/70 rounded-xl overflow-hidden max-h-72 overflow-y-auto divide-y divide-slate-700/70 bg-[#121a2a]">
+                        {studentsInClass.length === 0 ? (
+                            <div className="py-8 text-center text-xs text-slate-400">Bu sınıfta eşleşen öğrenci yok.</div>
+                        ) : studentsInClass.map(st => {
+                            const already = existingSet.has(String(st.id));
+                            const checked = pickedIds.includes(String(st.id));
+                            return (
+                                <button key={st.id} type="button" disabled={already} onClick={() => togglePick(st.id)}
+                                    className={`w-full px-3.5 py-2.5 flex items-center justify-between text-left transition-colors ${already ? 'opacity-50 cursor-not-allowed bg-slate-900/40' : (checked ? 'bg-blue-600/25' : 'hover:bg-slate-800/70')}`}>
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                        <span className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] font-bold shrink-0 ${already ? 'bg-emerald-600/40 border-emerald-400 text-emerald-200' : (checked ? 'bg-blue-600 border-blue-400 text-white' : 'border-slate-500 bg-[#0f172a]')}`}>
+                                            {(already || checked) ? '✓' : ''}
+                                        </span>
+                                        <span className="text-xs text-amber-300 font-semibold tabular w-9 shrink-0">{st.schoolNumber || '—'}</span>
+                                        <span className="text-xs sm:text-sm text-slate-100 truncate">{st.name}</span>
+                                    </div>
+                                    {already && <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold shrink-0">Listede Var</span>}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+        </ModalShell>
+    );
+};
+
+// PROJE ÖDEVİ SEKME BİLEŞENİ
+const ProjectsTabView = ({ classes, projects, searchTerm, onSearchChange, onOpenAddModal, onUpdateProject, onRequestDeleteProject, onGeneratePdf, isGeneratingPdf, isLocked }) => {
+    const [classFilter, setClassFilter] = useState('ALL');
+
+    const enrichedProjects = useMemo(() => {
+        return (projects || []).map(p => ({ ...p, ...resolveProjectStudent(p, classes) }));
+    }, [projects, classes]);
+
+    const classCounts = useMemo(() => {
+        const map = new Map();
+        enrichedProjects.forEach(p => {
+            const key = p.className || 'Diğer';
+            map.set(key, (map.get(key) || 0) + 1);
+        });
+        return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0], 'tr', { numeric: true }));
+    }, [enrichedProjects]);
+
+    const visibleProjects = useMemo(() => {
+        const q = searchTerm.toLocaleLowerCase('tr-TR').trim();
+        return enrichedProjects.filter(p => {
+            if (classFilter !== 'ALL' && p.className !== classFilter) return false;
+            if (!q) return true;
+            return String(p.studentName || '').toLocaleLowerCase('tr-TR').includes(q)
+                || String(p.schoolNumber || '').includes(q)
+                || String(p.className || '').toLocaleLowerCase('tr-TR').includes(q)
+                || String(p.topic || '').toLocaleLowerCase('tr-TR').includes(q);
+        });
+    }, [enrichedProjects, classFilter, searchTerm]);
+
+    const stats = useMemo(() => {
+        const delivered = visibleProjects.filter(p => p.status === 'teslim').length;
+        const graded = visibleProjects.filter(p => p.grade !== null && p.grade !== undefined && p.grade !== '' && !isNaN(p.grade));
+        const avg = graded.length ? (graded.reduce((a, b) => a + Number(b.grade), 0) / graded.length).toFixed(1) : null;
+        return { delivered, gradedCount: graded.length, avg };
+    }, [visibleProjects]);
+
+    return (
+        <div className="fade-in">
+            {/* Sınıf Filtre Çubuğu */}
+            {enrichedProjects.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pb-3.5">
+                    <button type="button" onClick={() => setClassFilter('ALL')}
+                        className={`px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium border transition-all ${classFilter === 'ALL' ? 'bg-blue-600/35 border-sky-400 text-white shadow' : 'bg-[#1e293b] border-slate-600/80 text-slate-300 hover:text-white'}`}>
+                        Tüm Sınıflar <span className="opacity-75 tabular ml-1">({enrichedProjects.length})</span>
+                    </button>
+                    {classCounts.map(([clsName, cnt]) => (
+                        <button key={clsName} type="button" onClick={() => setClassFilter(clsName)}
+                            className={`px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium border flex items-center gap-2 transition-all ${classFilter === clsName ? getGradeActivePill(clsName) : 'bg-[#1e293b] border-slate-600/80 text-slate-300 hover:text-white'}`}>
+                            <span className={`w-2 h-2 rounded-full ${getGradeDotColor(clsName)}`}></span>
+                            <span>{clsName}</span>
+                            <span className="text-[11px] opacity-75 tabular">({cnt})</span>
+                        </button>
+                    ))}
+                </div>
+            )}
+
+            {/* Üst Araç Çubuğu: Arama + Öğrenci Ekle + PDF Rapor */}
+            <ListActionBar
+                searchTerm={searchTerm}
+                onSearchChange={onSearchChange}
+                totalCount={enrichedProjects.length}
+                filteredCount={visibleProjects.length}
+                placeholder="Öğrenci, sınıf veya ödev konusu ara..."
+                rightActions={
+                    <Fragment>
+                        <button type="button" disabled={isLocked} onClick={onOpenAddModal}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white inline-flex items-center gap-1.5 disabled:opacity-40 shadow-sm">
+                            <Icon name="plus" size={14} /><span>Listeden Öğrenci Ekle</span>
+                        </button>
+                        <button type="button" disabled={isGeneratingPdf || visibleProjects.length === 0} onClick={() => onGeneratePdf(visibleProjects, classFilter)}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0f1f40] hover:bg-[#172f61] border border-sky-400/45 text-sky-200 inline-flex items-center gap-1.5 disabled:opacity-40 shadow-sm">
+                            <Icon name="download" size={14} /><span>{isGeneratingPdf ? 'Hazırlanıyor...' : 'Proje Çizelgesi (PDF)'}</span>
+                        </button>
+                    </Fragment>
+                }
+            />
+
+            {enrichedProjects.length === 0 ? (
+                <div className="bg-[#1e2636] border border-slate-600/80 rounded-2xl p-12 text-center shadow-lg">
+                    <div className="w-12 h-12 rounded-2xl bg-blue-500/15 border border-sky-400/30 text-sky-300 mx-auto mb-3 flex items-center justify-center"><Icon name="folder" size={24} /></div>
+                    <h3 className="text-base font-semibold text-white mb-1">Henüz Proje Ödevi Öğrencisi Yok</h3>
+                    <p className="text-xs text-slate-400 mb-5 max-w-md mx-auto">Mevcut sınıflarınızdaki proje ödevi alan öğrencileri seçip ödev konusu, teslim tarihi ve proje notlarını buradan takip edebilirsiniz.</p>
+                    <button type="button" disabled={isLocked} onClick={onOpenAddModal} className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs sm:text-sm font-semibold disabled:opacity-40">+ Listeden Öğrenci Ekle</button>
+                </div>
+            ) : visibleProjects.length === 0 ? (
+                <div className="bg-[#1e2636] border border-slate-600/80 rounded-2xl py-12 text-center text-sm text-slate-400">Aramanızla eşleşen proje ödevi bulunamadı.</div>
+            ) : (
+                <div className="space-y-3">
+                    {visibleProjects.map((proj, idx) => {
+                        const stInfo = PROJECT_STATUSES[proj.status || 'devam'] || PROJECT_STATUSES.devam;
+                        return (
+                            <div key={proj.id} className="bg-[#1e2636] border border-slate-600/80 hover:border-slate-500 rounded-2xl p-4 shadow-md transition-colors space-y-3">
+                                {/* Üst Satır: Öğrenci Bilgisi + Durum + Not + Sil */}
+                                <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-slate-700/80">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <span className="text-xs text-slate-400 font-semibold w-5">{idx + 1}.</span>
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#0f172a] border border-slate-600 text-slate-100 shrink-0">
+                                            <span className={`w-2 h-2 rounded-full ${getGradeDotColor(proj.className)}`}></span>
+                                            {proj.className}
+                                        </span>
+                                        {proj.schoolNumber && <span className="text-xs font-semibold text-amber-300 tabular shrink-0">[{proj.schoolNumber}]</span>}
+                                        <span className="text-sm font-semibold text-white truncate">{proj.studentName}</span>
+                                    </div>
+
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <select
+                                            disabled={isLocked}
+                                            value={proj.status || 'devam'}
+                                            onChange={e => onUpdateProject(proj.id, 'status', e.target.value)}
+                                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer focus:outline-none disabled:opacity-50 ${stInfo.cls}`}
+                                        >
+                                            {Object.entries(PROJECT_STATUSES).map(([k, v]) => (
+                                                <option key={k} value={k} className="bg-[#0f172a] text-slate-100">{v.label}</option>
+                                            ))}
+                                        </select>
+
+                                        <div className="flex items-center gap-1.5 bg-[#0f172a] border border-pink-400/55 rounded-lg px-2 py-0.5">
+                                            <span className="text-[11px] font-semibold text-pink-300/80">Not:</span>
+                                            <input
+                                                type="number"
+                                                placeholder="—"
+                                                disabled={isLocked}
+                                                value={proj.grade ?? ''}
+                                                onChange={e => {
+                                                    const raw = e.target.value;
+                                                    onUpdateProject(proj.id, 'grade', raw === '' ? null : Math.max(0, Math.min(100, Number(raw))));
+                                                }}
+                                                className="w-12 py-0.5 text-center bg-transparent font-bold text-base neon-pink tabular focus:outline-none disabled:opacity-50"
+                                            />
+                                        </div>
+
+                                        <button type="button" disabled={isLocked} onClick={() => onRequestDeleteProject(proj)} title="Proje listesinden çıkar"
+                                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 disabled:opacity-30">
+                                            <Icon name="trash" size={14} />
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* Alt Satır: Ödev Konusu + Teslim Tarihi + Açıklama */}
+                                <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                                    <div className="md:col-span-5">
+                                        <label className="block text-[11px] text-slate-400 mb-1">Ödev Konusu</label>
+                                        <input
+                                            type="text"
+                                            disabled={isLocked}
+                                            value={proj.topic || ''}
+                                            onChange={e => onUpdateProject(proj.id, 'topic', e.target.value)}
+                                            placeholder="Örn: Cumhuriyet Dönemi Şiir Antolojisi..."
+                                            className={`w-full px-3 py-1.5 text-xs sm:text-sm ${inputCls} disabled:opacity-50`}
+                                        />
+                                    </div>
+                                    <div className="md:col-span-3">
+                                        <label className="block text-[11px] text-slate-400 mb-1">Teslim Tarihi</label>
+                                        <input
+                                            type="date"
+                                            disabled={isLocked}
+                                            value={proj.dueDate || ''}
+                                            onChange={e => onUpdateProject(proj.id, 'dueDate', e.target.value)}
+                                            className={`w-full px-3 py-1.5 text-xs sm:text-sm tabular ${inputCls} disabled:opacity-50`}
+                                        />
+                                    </div>
+                                    <div className="md:col-span-4">
+                                        <label className="block text-[11px] text-slate-400 mb-1">Ara Kontrol / Açıklama</label>
+                                        <input
+                                            type="text"
+                                            disabled={isLocked}
+                                            value={proj.note || ''}
+                                            onChange={e => onUpdateProject(proj.id, 'note', e.target.value)}
+                                            placeholder="Taslak incelendi, kaynakça eklenecek..."
+                                            className={`w-full px-3 py-1.5 text-xs sm:text-sm ${inputCls} disabled:opacity-50`}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+
+                    {/* Özet Alt Çubuğu */}
+                    <div className="bg-[#152036] border border-slate-600/70 rounded-xl px-4 py-3 flex flex-wrap justify-between items-center gap-3 text-xs text-slate-300 tabular">
+                        <div className="flex flex-wrap items-center gap-4">
+                            <span>Toplam <b className="text-white">{visibleProjects.length}</b> Proje</span>
+                            <span>Teslim Edilen: <b className="text-emerald-400">{stats.delivered}</b></span>
+                            <span>Notlandırılan: <b className="text-sky-300">{stats.gradedCount}</b></span>
+                        </div>
+                        {stats.avg && <span>Proje Ortalaması: <b className="neon-pink text-sm ml-1">{stats.avg}</b></span>}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
 
 const ClassPdfModal = ({ classes, activeClass, isParsingPdf, onPdfUpload, onAddManualClass, onPasteStudents, onRequestDeleteClass, onClose }) => {
     const [tab, setTab] = useState('pdf'), [clsName, setClsName] = useState(''), [pasteTxt, setPasteTxt] = useState('');
@@ -987,6 +1321,7 @@ function AuthScreen() {
 function PerformancePanel({ user }) {
     const [activeView, setActiveView] = useState('classes');
     const [savedClasses, setSavedClasses] = useState([]), [classes, setClasses] = useState([]);
+    const [savedProjects, setSavedProjects] = useState([]), [projects, setProjects] = useState([]);
     const [activeClassId, setActiveClassId] = useState(null), [activeSemester, setActiveSemester] = useState(1);
     const [searchTerm, setSearchTerm] = useState(''), [isLoading, setIsLoading] = useState(true);
     const [settings, setSettings] = useState({ teacherName: '', schoolName: '', branchName: 'Türk Dili ve Edebiyatı', inClassPlus: 2, inClassMinus: -1, homeworkPlus: 5, homeworkMinus: -3, baseScore: 70, perfConfig: JSON.parse(JSON.stringify(DEFAULT_PERF_CONFIG)), textbooks: JSON.parse(JSON.stringify(DEFAULT_TEXTBOOKS)), speakingTemplates: [] });
@@ -997,6 +1332,8 @@ function PerformancePanel({ user }) {
 
     const [isClassPdfOpen, setIsClassPdfOpen] = useState(false);
     const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
+    const [isAddProjectOpen, setIsAddProjectOpen] = useState(false);
+    const [projectToDelete, setProjectToDelete] = useState(null);
     const [newStNo, setNewStNo] = useState(''), [newStName, setNewStName] = useState('');
     const [editingStudent, setEditingStudent] = useState(null), [transferStudent, setTransferStudent] = useState(null), [noteStudent, setNoteStudent] = useState(null);
     const [classToDelete, setClassToDelete] = useState(null), [studentToDelete, setStudentToDelete] = useState(null);
@@ -1020,7 +1357,7 @@ function PerformancePanel({ user }) {
 
     const activeClass = classes.find(c => String(c.id) === String(activeClassId)) || (classes[0] || null);
     const activePerfConfig = tempSettings.perfConfig || DEFAULT_PERF_CONFIG;
-    const pendingChanges = useMemo(() => isLoading ? [] : computePendingChanges(savedClasses, classes, settings, tempSettings), [savedClasses, classes, settings, tempSettings, isLoading]);
+    const pendingChanges = useMemo(() => isLoading ? [] : computePendingChanges(savedClasses, classes, settings, tempSettings, savedProjects, projects), [savedClasses, classes, settings, tempSettings, savedProjects, projects, isLoading]);
     const hasUnsaved = pendingChanges.length > 0;
     const isDirtyRef = useRef(false);
     useEffect(() => { isDirtyRef.current = hasUnsaved; }, [hasUnsaved]);
@@ -1066,8 +1403,10 @@ function PerformancePanel({ user }) {
                     }));
                     return { ...cls, bookTitles: cls.bookTitles || JSON.parse(JSON.stringify(newBookTitleStructure)), bookProgress: cls.bookProgress || JSON.parse(JSON.stringify(newBookProgressStructure)), speakingCriteria: defCrit, speakingExamCriteria: sec, students };
                 });
+                const loadedProjs = Array.isArray(d.projects) ? d.projects : [];
                 setSettings(JSON.parse(JSON.stringify(ls))); setTempSettings(JSON.parse(JSON.stringify(ls)));
                 setSavedClasses(JSON.parse(JSON.stringify(mc))); setClasses(JSON.parse(JSON.stringify(mc)));
+                setSavedProjects(JSON.parse(JSON.stringify(loadedProjs))); setProjects(JSON.parse(JSON.stringify(loadedProjs)));
                 setActiveClassId(prev => (prev && mc.some(c => String(c.id) === String(prev))) ? prev : (mc[0]?.id || null));
             }
             setIsLoading(false);
@@ -1080,17 +1419,17 @@ function PerformancePanel({ user }) {
 
     const executeSave = useCallback(() => {
         if (!user || !db) return;
-        const cc = JSON.parse(JSON.stringify(classes)), sc = JSON.parse(JSON.stringify(tempSettings));
-        db.collection('userData').doc(user.uid).set({ classes: cc, settings: sc }, { merge: true }).then(() => {
+        const cc = JSON.parse(JSON.stringify(classes)), sc = JSON.parse(JSON.stringify(tempSettings)), pc = JSON.parse(JSON.stringify(projects));
+        db.collection('userData').doc(user.uid).set({ classes: cc, settings: sc, projects: pc }, { merge: true }).then(() => {
             SoundEngine.play('save');
-            setSavedClasses(cc); setSettings(sc); setIsSaveOpen(false); showToast('Tüm değişiklikler kaydedildi');
+            setSavedClasses(cc); setSettings(sc); setSavedProjects(pc); setIsSaveOpen(false); showToast('Tüm değişiklikler kaydedildi');
         }).catch(err => alert('Kayıt hatası: ' + err.message));
-    }, [user, classes, tempSettings]);
+    }, [user, classes, tempSettings, projects]);
 
     const executeDiscard = useCallback(() => {
-        setClasses(JSON.parse(JSON.stringify(savedClasses))); setTempSettings(JSON.parse(JSON.stringify(settings)));
+        setClasses(JSON.parse(JSON.stringify(savedClasses))); setTempSettings(JSON.parse(JSON.stringify(settings))); setProjects(JSON.parse(JSON.stringify(savedProjects)));
         setIsSaveOpen(false); setIsDiscardOpen(false); showToast('Değişiklikler iptal edildi');
-    }, [savedClasses, settings]);
+    }, [savedClasses, settings, savedProjects]);
 
     const calculateGrade = useCallback(scores => calcGradeWithSettings(scores, tempSettings), [tempSettings]);
 
@@ -1121,6 +1460,11 @@ function PerformancePanel({ user }) {
     const handleSelectClass = useCallback(id => { if (String(id) !== String(activeClass?.id)) guardNav(() => { setSearchTerm(''); setActiveClassId(id); }); }, [activeClass?.id, guardNav]);
     const handleReorderClasses = useCallback((fi, ti) => { if (isLocked) return; setClasses(p => { const c = [...p]; const [m] = c.splice(fi, 1); c.splice(ti, 0, m); return c; }); }, [isLocked]);
     const handleAutoSortClasses = useCallback(() => { if (isLocked) return; setClasses(p => sortClassesByGrade(p)); showToast('Sınıflar kademeye göre sıralandı'); }, [isLocked]);
+
+    const handleUpdateProject = useCallback((projId, field, value) => {
+        if (isLocked) return;
+        setProjects(prev => prev.map(p => String(p.id) === String(projId) ? { ...p, [field]: value } : p));
+    }, [isLocked]);
 
     const handleUpdateBookProgress = useCallback((cid, bid, entry, onlySwitch = false) => {
         setClasses(prev => prev.map(cls => {
@@ -1234,6 +1578,49 @@ function PerformancePanel({ user }) {
             window.html2canvas(pages[i], { scale: 2, useCORS: true }).then(cv => { if (i > 0) pdf.addPage('a4', orientation); pdf.addImage(cv.toDataURL('image/png'), 'PNG', 0, 0, w, h, undefined, 'FAST'); run(i + 1); });
         };
         run(0);
+    };
+
+    const generateProjectsPdf = (list, filterLabel) => {
+        if (!list?.length) return;
+        setIsGeneratingPdf(true);
+        const per = 16, np = Math.ceil(list.length / per); let html = '';
+        for (let i = 0; i < np; i++) {
+            const rows = list.slice(i * per, (i + 1) * per).map((p, idx) => `
+                <tr>
+                    <td style="border:1px solid #333;padding:5px;text-align:center">${i * per + idx + 1}</td>
+                    <td style="border:1px solid #333;padding:5px;text-align:center;font-weight:bold">${p.className}</td>
+                    <td style="border:1px solid #333;padding:5px;text-align:center">${p.schoolNumber || '-'}</td>
+                    <td style="border:1px solid #333;padding:5px;text-align:left">${p.studentName}</td>
+                    <td style="border:1px solid #333;padding:5px;text-align:left">${p.topic || '-'}</td>
+                    <td style="border:1px solid #333;padding:5px;text-align:center">${formatDateTR(p.dueDate)}</td>
+                    <td style="border:1px solid #333;padding:5px;text-align:center">${PROJECT_STATUSES[p.status || 'devam']?.label || '-'}</td>
+                    <td style="border:1px solid #333;padding:5px;text-align:center;font-weight:bold;background:#fce7f3">${p.grade ?? '-'}</td>
+                    <td style="border:1px solid #333;padding:5px;text-align:left">${p.note || '-'}</td>
+                </tr>`).join('');
+            const titleScope = filterLabel === 'ALL' ? 'Tüm Sınıflar' : `${filterLabel} Sınıfı`;
+            html += `<div style="box-sizing:border-box;width:297mm;height:210mm;padding:14mm 15mm;background:#fff;color:#000;font-family:sans-serif;display:flex;flex-direction:column;justify-content:space-between">
+                <div>
+                    <h2 style="text-align:center;font-size:15px;font-weight:bold;margin-bottom:2mm">${tempSettings.schoolName || 'OKUL'} — ${tempSettings.branchName || 'Türk Dili ve Edebiyatı'}</h2>
+                    <h3 style="text-align:center;font-size:12.5px;margin-bottom:5mm">Proje Ödevi Takip ve Değerlendirme Çizelgesi (${titleScope} • Sayfa ${i + 1}/${np})</h3>
+                    <table style="width:100%;border-collapse:collapse;font-size:9px">
+                        <thead><tr style="background:#e2e8f0">
+                            <th style="border:1px solid #333;padding:5px;width:4%">#</th>
+                            <th style="border:1px solid #333;padding:5px;width:7%">Sınıf</th>
+                            <th style="border:1px solid #333;padding:5px;width:7%">No</th>
+                            <th style="border:1px solid #333;padding:5px;text-align:left;width:18%">Öğrenci Adı Soyadı</th>
+                            <th style="border:1px solid #333;padding:5px;text-align:left;width:25%">Proje Ödevi Konusu</th>
+                            <th style="border:1px solid #333;padding:5px;width:9%">Teslim Tarihi</th>
+                            <th style="border:1px solid #333;padding:5px;width:10%">Durum</th>
+                            <th style="border:1px solid #333;padding:5px;width:6%;background:#fbcfe8">Not</th>
+                            <th style="border:1px solid #333;padding:5px;text-align:left;width:14%">Açıklama</th>
+                        </tr></thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>
+                ${i === np - 1 ? `<div style="text-align:right;font-size:10px;border-top:1px solid #ccc;padding-top:5px"><b>${tempSettings.teacherName || 'Öğretmen'}</b> (${tempSettings.branchName || 'Branş'})</div>` : '<div></div>'}
+            </div>`;
+        }
+        exportHtmlToPdf(html, `Proje-Odevleri-${filterLabel === 'ALL' ? 'Tum-Siniflar' : filterLabel}.pdf`, 'landscape');
     };
 
     const generateClassPdf = (type) => {
@@ -1354,10 +1741,17 @@ function PerformancePanel({ user }) {
         { id: 'exams-701515', label: 'Sınavlar', short: 'Sınav', icon: 'file' },
         { id: 'assessments', label: 'Performans', short: 'Perf.', icon: 'chart' },
         { id: 'speaking-exam', label: 'Konuşma', short: 'Konuşma', icon: 'mic' },
+        { id: 'projects', label: 'Proje Ödevi', short: 'Proje', icon: 'folder', badge: projects.length || null },
         { id: 'textbook', label: 'Ders Kitabı', short: 'Kitap', icon: 'book' }
     ];
 
     if (isLoading) return <div className="min-h-screen flex items-center justify-center text-slate-300 text-sm">Veriler yükleniyor...</div>;
+
+    const headerTitle = activeView === 'settings'
+        ? 'Ayarlar'
+        : activeView === 'projects'
+            ? 'Proje Ödevleri'
+            : (activeClass ? `${activeClass.name} Sınıfı` : 'Performans Paneli');
 
     return (
         <div className="min-h-screen flex bg-[#161c28] text-slate-100">
@@ -1375,10 +1769,13 @@ function PerformancePanel({ user }) {
                     {navItems.map(item => {
                         const active = activeView === item.id;
                         return (
-                            <button key={item.id} onClick={() => item.id !== activeView && guardNav(() => setActiveView(item.id))}
-                                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${active ? 'bg-blue-600/30 text-white border border-sky-400/45 shadow-md' : 'text-slate-300 hover:text-white hover:bg-white/[0.06] border border-transparent'}`}>
-                                <Icon name={item.icon} size={17} className={active ? 'text-pink-400' : 'text-sky-300/70'} />
-                                <span>{item.label}</span>
+                            <button key={item.id} onClick={() => item.id !== activeView && guardNav(() => { setSearchTerm(''); setActiveView(item.id); })}
+                                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${active ? 'bg-blue-600/30 text-white border border-sky-400/45 shadow-md' : 'text-slate-300 hover:text-white hover:bg-white/[0.06] border border-transparent'}`}>
+                                <span className="flex items-center gap-3">
+                                    <Icon name={item.icon} size={17} className={active ? 'text-pink-400' : 'text-sky-300/70'} />
+                                    <span>{item.label}</span>
+                                </span>
+                                {item.badge ? <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-pink-500/20 text-pink-300 font-bold tabular">{item.badge}</span> : null}
                             </button>
                         );
                     })}
@@ -1415,10 +1812,8 @@ function PerformancePanel({ user }) {
                 <header className="sticky top-0 z-30 bg-gradient-to-r from-[#0f1f40] via-[#132852] to-[#0f1f40] border-b border-sky-400/25 shadow-lg px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 sm:gap-3.5">
                         <div className="lg:hidden"><BrandLogo size="sm" /></div>
-                        <h2 className="text-base sm:text-xl font-bold text-white tracking-tight">
-                            {activeView === 'settings' ? 'Ayarlar' : (activeClass ? `${activeClass.name} Sınıfı` : 'Performans Paneli')}
-                        </h2>
-                        {activeView !== 'settings' && activeView !== 'textbook' && (
+                        <h2 className="text-base sm:text-xl font-bold text-white tracking-tight">{headerTitle}</h2>
+                        {activeView !== 'settings' && activeView !== 'textbook' && activeView !== 'projects' && (
                             <div className="inline-flex bg-[#0a152b] p-0.5 rounded-lg border border-sky-400/25">
                                 {[1, 2].map(s => (
                                     <button key={s} onClick={() => s !== activeSemester && guardNav(() => setActiveSemester(s))}
@@ -1456,22 +1851,15 @@ function PerformancePanel({ user }) {
                     </div>
                 )}
 
-                {/* ANTRASİT ANA İÇERİK ALANI */}
                 <main className="flex-1 p-3 sm:p-6 max-w-6xl w-full mx-auto">
 
                     {/* 1. SÖZLÜ & SINIF */}
                     {activeView === 'classes' && (
                         <div className="fade-in">
                             <ClassPillBar classes={classes} activeClassId={activeClass?.id} onSelectClass={handleSelectClass} onReorderClasses={handleReorderClasses} onAutoSortClasses={handleAutoSortClasses} isLocked={isLocked} />
-
                             {activeClass ? (
                                 <Fragment>
-                                    {/* ÜSTTE: ARAMA + YENİ ÖĞRENCİ + RAPOR ALMA */}
-                                    <ListActionBar
-                                        searchTerm={searchTerm}
-                                        onSearchChange={setSearchTerm}
-                                        totalCount={activeClass.students.length}
-                                        filteredCount={filteredStudents.length}
+                                    <ListActionBar searchTerm={searchTerm} onSearchChange={setSearchTerm} totalCount={activeClass.students.length} filteredCount={filteredStudents.length}
                                         rightActions={
                                             <Fragment>
                                                 <button disabled={isLocked} onClick={() => setIsAddStudentOpen(true)} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white inline-flex items-center gap-1.5 disabled:opacity-40 shadow-sm">
@@ -1492,7 +1880,6 @@ function PerformancePanel({ user }) {
                                             </Fragment>
                                         }
                                     />
-
                                     <div className="bg-[#1e2636] border border-slate-600/80 rounded-2xl overflow-hidden shadow-xl">
                                         <div className="hidden lg:grid grid-cols-12 gap-3 px-5 py-3 bg-[#152036] border-b border-slate-600/80 text-[11px] font-bold uppercase tracking-wider text-sky-200/80">
                                             <div className="col-span-4 flex items-center gap-2.5"><span className="w-10">NO</span><span>ÖĞRENCİ</span></div>
@@ -1501,7 +1888,6 @@ function PerformancePanel({ user }) {
                                             <div className="col-span-1 text-center">NOT</div>
                                             <div className="col-span-1 text-center text-pink-300">SÖZLÜ</div>
                                         </div>
-
                                         {filteredStudents.length === 0 ? (
                                             <div className="py-16 text-center text-sm text-slate-400">Öğrenci bulunamadı.</div>
                                         ) : (
@@ -1515,7 +1901,6 @@ function PerformancePanel({ user }) {
                                                 ))}
                                             </div>
                                         )}
-
                                         <div className="px-4 sm:px-5 py-3 bg-[#152036] border-t border-slate-600/70 flex flex-wrap justify-between items-center gap-3 text-xs text-slate-300 tabular">
                                             <span>{activeClass.name} Sınıfı • Toplam <b className="text-white">{activeClass.students.length}</b> Öğrenci</span>
                                             {classAverage && <span>Sınıf Ortalaması: <b className="neon-pink text-sm ml-1">{classAverage}</b></span>}
@@ -1537,17 +1922,8 @@ function PerformancePanel({ user }) {
                             <ClassPillBar classes={classes} activeClassId={activeClass?.id} onSelectClass={handleSelectClass} onReorderClasses={handleReorderClasses} onAutoSortClasses={handleAutoSortClasses} isLocked={isLocked} />
                             {activeClass && (
                                 <Fragment>
-                                    <ListActionBar
-                                        searchTerm={searchTerm}
-                                        onSearchChange={setSearchTerm}
-                                        totalCount={activeClass.students.length}
-                                        filteredCount={filteredStudents.length}
-                                        rightActions={
-                                            <button onClick={generateExam701515Pdf} disabled={isGeneratingPdf} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0f1f40] hover:bg-[#172f61] border border-sky-400/45 text-sky-200 inline-flex items-center gap-1.5">
-                                                <Icon name="download" size={14} /><span>Sınav Çizelgesi (PDF)</span>
-                                            </button>
-                                        }
-                                    />
+                                    <ListActionBar searchTerm={searchTerm} onSearchChange={setSearchTerm} totalCount={activeClass.students.length} filteredCount={filteredStudents.length}
+                                        rightActions={<button onClick={generateExam701515Pdf} disabled={isGeneratingPdf} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0f1f40] hover:bg-[#172f61] border border-sky-400/45 text-sky-200 inline-flex items-center gap-1.5"><Icon name="download" size={14} /><span>Sınav Çizelgesi (PDF)</span></button>} />
                                     <div className="space-y-3">
                                         {filteredStudents.map(st => {
                                             const w = st.writtenExams?.[dk] || { sinav1: {}, sinav2: {} };
@@ -1590,11 +1966,7 @@ function PerformancePanel({ user }) {
                             <ClassPillBar classes={classes} activeClassId={activeClass?.id} onSelectClass={handleSelectClass} onReorderClasses={handleReorderClasses} onAutoSortClasses={handleAutoSortClasses} isLocked={isLocked} />
                             {activeClass && (
                                 <Fragment>
-                                    <ListActionBar
-                                        searchTerm={searchTerm}
-                                        onSearchChange={setSearchTerm}
-                                        totalCount={activeClass.students.length}
-                                        filteredCount={filteredStudents.length}
+                                    <ListActionBar searchTerm={searchTerm} onSearchChange={setSearchTerm} totalCount={activeClass.students.length} filteredCount={filteredStudents.length}
                                         rightActions={
                                             <Fragment>
                                                 <button disabled={isLocked} onClick={() => setIsPerfCfgOpen(true)} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600/25 border border-amber-400/45 text-amber-200 hover:bg-amber-600 hover:text-white disabled:opacity-40">Kalemleri Ayarla</button>
@@ -1641,11 +2013,7 @@ function PerformancePanel({ user }) {
                             <ClassPillBar classes={classes} activeClassId={activeClass?.id} onSelectClass={handleSelectClass} onReorderClasses={handleReorderClasses} onAutoSortClasses={handleAutoSortClasses} isLocked={isLocked} />
                             {activeClass && (
                                 <Fragment>
-                                    <ListActionBar
-                                        searchTerm={searchTerm}
-                                        onSearchChange={setSearchTerm}
-                                        totalCount={activeClass.students.length}
-                                        filteredCount={filteredStudents.length}
+                                    <ListActionBar searchTerm={searchTerm} onSearchChange={setSearchTerm} totalCount={activeClass.students.length} filteredCount={filteredStudents.length}
                                         rightActions={
                                             <Fragment>
                                                 <button disabled={isLocked} onClick={() => setIsCriteriaOpen(true)} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600/25 border border-amber-400/45 text-amber-200 hover:bg-amber-600 hover:text-white disabled:opacity-40">Kriterler & Şablonlar</button>
@@ -1681,14 +2049,30 @@ function PerformancePanel({ user }) {
                         </div>
                     )}
 
-                    {/* 5. DERS KİTABI */}
+                    {/* 5. PROJE ÖDEVİ */}
+                    {activeView === 'projects' && (
+                        <ProjectsTabView
+                            classes={classes}
+                            projects={projects}
+                            searchTerm={searchTerm}
+                            onSearchChange={setSearchTerm}
+                            onOpenAddModal={() => setIsAddProjectOpen(true)}
+                            onUpdateProject={handleUpdateProject}
+                            onRequestDeleteProject={setProjectToDelete}
+                            onGeneratePdf={generateProjectsPdf}
+                            isGeneratingPdf={isGeneratingPdf}
+                            isLocked={isLocked}
+                        />
+                    )}
+
+                    {/* 6. DERS KİTABI */}
                     {activeView === 'textbook' && (
                         <TextbookTabView classes={classes} activeClass={activeClass} textbooks={tempSettings.textbooks}
                             onSelectClass={handleSelectClass} onReorderClasses={handleReorderClasses} onAutoSortClasses={handleAutoSortClasses}
                             onUpdateBookProgress={handleUpdateBookProgress} onOpenBookManager={() => setIsBookMgrOpen(true)} isLocked={isLocked} />
                     )}
 
-                    {/* 6. AYARLAR */}
+                    {/* 7. AYARLAR */}
                     {activeView === 'settings' && (
                         <fieldset disabled={isLocked} className="fade-in space-y-5">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1724,16 +2108,16 @@ function PerformancePanel({ user }) {
                 </main>
             </div>
 
-            {/* MOBİL ALT GEZİNME ÇUBUĞU (Lacivert) */}
+            {/* MOBİL ALT GEZİNME ÇUBUĞU (6 Sekme) */}
             <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0d1a35]/95 backdrop-blur-lg border-t border-sky-400/25 safe-bottom">
-                <div className="grid grid-cols-5 px-1 py-1.5">
+                <div className="grid grid-cols-6 px-0.5 py-1.5">
                     {navItems.map(item => {
                         const active = activeView === item.id;
                         return (
-                            <button key={item.id} onClick={() => item.id !== activeView && guardNav(() => setActiveView(item.id))}
+                            <button key={item.id} onClick={() => item.id !== activeView && guardNav(() => { setSearchTerm(''); setActiveView(item.id); })}
                                 className={`flex flex-col items-center justify-center py-1 rounded-xl gap-0.5 transition-colors ${active ? 'text-pink-400' : 'text-sky-200/70'}`}>
-                                <Icon name={item.icon} size={19} />
-                                <span className="text-[10px] font-semibold">{item.short}</span>
+                                <Icon name={item.icon} size={18} />
+                                <span className="text-[9.5px] font-semibold leading-tight">{item.short}</span>
                             </button>
                         );
                     })}
@@ -1741,6 +2125,31 @@ function PerformancePanel({ user }) {
             </nav>
 
             {/* MODALLAR */}
+            {isAddProjectOpen && (
+                <AddProjectStudentModal
+                    classes={classes}
+                    existingProjects={projects}
+                    onAddStudents={newItems => {
+                        setProjects(prev => [...prev, ...newItems]);
+                        showToast(`${newItems.length} öğrenci proje listesine eklendi`);
+                    }}
+                    onClose={() => setIsAddProjectOpen(false)}
+                />
+            )}
+
+            {projectToDelete && (
+                <ConfirmModal
+                    title="Proje Ödevini Sil"
+                    message={`"${projectToDelete.studentName}" isimli öğrencinin proje ödevi kaydını silmek istediğinize emin misiniz? (Öğrenci normal sınıf listesinden silinmez.)`}
+                    confirmText="Evet, Listeden Çıkar"
+                    onConfirm={() => {
+                        setProjects(prev => prev.filter(p => String(p.id) !== String(projectToDelete.id)));
+                        setProjectToDelete(null);
+                    }}
+                    onCancel={() => setProjectToDelete(null)}
+                />
+            )}
+
             {isClassPdfOpen && (
                 <ClassPdfModal classes={classes} activeClass={activeClass} isParsingPdf={isParsingPdf}
                     onPdfUpload={handleEokulPdfUpload}
